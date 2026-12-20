@@ -1105,6 +1105,7 @@ let preorders = []; // 客人預購商品清單：[{id, customer, phone, itemNam
 let cart = [], payMethod = '現金', discount = 0, discountFix = 0;
 let posCat = '全部', posOwner = '全部', posSearch = '';
 let ordTab = 'all', selOrder = null, ordDateFrom = '', ordDateTo = '';
+let ordQ = '', ordPay = '', ordSt = '';
 let invSearch = '', invTab = 'listed', invOwner = '全部', invCat = '全部';
 const splitExpanded = new Set();
 const invExpanded = new Set();
@@ -2930,125 +2931,117 @@ function openProdModal(id) {
 // ══════════════════════════════════════
 PF.orders = function() {
   ge('tb-act').innerHTML = '';
-  const list = (
-      ordTab==='active'   ? orders.filter(o=>o.status==='處理中') :
-      ordTab==='refunded' ? orders.filter(o=>o.status==='退款'||o.status==='部分退款') :
-      orders
-    ).filter(o => (!ordDateFrom || o.date >= ordDateFrom) && (!ordDateTo || o.date <= ordDateTo))
+  const memPhone = o => { const m = o.memberId ? members.find(x => x.id === o.memberId) : null; return m ? (m.phone||'') : ''; };
+  const q = ordQ.trim().toLowerCase();
+  const list = orders
+    .filter(o => (!ordDateFrom || o.date >= ordDateFrom) && (!ordDateTo || o.date <= ordDateTo))
+    .filter(o => !ordPay || o.payment === ordPay)
+    .filter(o => !ordSt || o.status === ordSt)
+    .filter(o => !q || (o.id||'').toLowerCase().includes(q) || (o.customer||'').toLowerCase().includes(q) || memPhone(o).includes(q))
     .sort((a,b) => (b.date||'').localeCompare(a.date||'') || (b.id||'').localeCompare(a.id||''));
-  const refundedCount = orders.filter(o=>o.status==='退款'||o.status==='部分退款').length;
-  const activeCount   = orders.filter(o=>o.status==='處理中').length;
+  const payOpts = [...new Set(orders.map(o => o.payment).filter(Boolean))];
+  const listSum = list.filter(o => o.status !== '退款').reduce((t,o) => t + (o.total||0), 0);
   const bdg = s => s==='完成'?'<span class="bdg bg">完成</span>':s==='退款'?'<span class="bdg br">退款</span>':s==='部分退款'?'<span class="bdg br" style="background:#f5c0bd;color:#7a1010">部分退款</span>':'<span class="bdg ba">處理中</span>';
-  // 若 selOrder 已不在目前篩選後的列表中（例如退款後從目前 tab 消失），清空避免版面不同步
-  if (selOrder && !list.some(o => o.id === selOrder.id)) {
-    selOrder = null;
-  }
-  const detail = selOrder ? (
-    '<div class="card" id="ord-detail">' +
-      '<div class="card-hd"><span class="card-ttl">訂單詳情</span><div style="display:flex;gap:6px;align-items:center"><button class="btn btn-o btn-sm" id="ord-print">' + IC.print + ' 列印</button><button class="btn-g" id="ord-x">' + IC.x + '</button></div></div>' +
-      '<div style="padding:16px 18px">' +
-        '<div style="font-family:var(--en);font-size:12px;color:var(--cr);font-weight:500;margin-bottom:4px">' + selOrder.id + '</div>' +
-        '<div style="font-size:12px;color:#555;margin-bottom:2px">日期：' + selOrder.date + '</div>' +
-        '<div style="font-size:12px;color:#555;margin-bottom:2px">客戶：<strong>' + selOrder.customer + '</strong>' + (selOrder.memberId?'<span class="bdg bb" style="margin-left:6px;font-size:10px">會員</span>':'') + '</div>' +
-        '<div style="font-size:12px;color:#555;margin-bottom:8px">付款：' + selOrder.payment + '</div>' +
-        bdg(selOrder.status) +
-        '<hr style="border:none;border-top:1px dashed var(--p3);margin:12px 0">' +
-        selOrder.items.map(it => {
-          const refQty = it.refundedQty || (it.refunded ? it.qty : 0);
-          const allRefunded = refQty >= it.qty;
-          return '<div style="margin-bottom:7px">' +
-            '<div style="display:flex;justify-content:space-between;font-size:12px;align-items:flex-start' + (allRefunded?';text-decoration:line-through;opacity:.5':'') + '">' +
-              '<span>' + ownerTag(it.owner) + ' ' + it.name + ' ×' + it.qty +
-                (refQty>0 && !allRefunded ? '<span style="color:var(--cr);font-weight:400;margin-left:3px;text-decoration:none">（已退' + refQty + '）</span>' : '') +
-              '</span>' +
-              '<span class="tn">' + fm(it.price*it.qty) + '</span>' +
-            '</div>' +
-            (it.spec?'<div style="font-size:10.5px;color:var(--txt3);margin-top:1px;padding-left:2px">'+it.spec+'</div>':'') +
-          '</div>';
-        }).join('') +
-        (selOrder.discPct>0 ? '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--cr)"><span>折扣 '+selOrder.discPct+'%</span><span>-'+fm(selOrder.discAmt)+'</span></div>' : '') +
-        (selOrder.discFix>0 ? '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--cr)"><span>折扣金額</span><span>-'+fm(selOrder.discFix)+'</span></div>' : '') +
-        '<hr style="border:none;border-top:1px dashed var(--p3);margin:12px 0">' +
-        '<div style="display:flex;justify-content:space-between;font-weight:500;font-size:14px"><span>合計</span><span class="tn" style="color:var(--cr);font-family:var(--en)">' + fm(selOrder.total) + '</span></div>' +
-        '<div style="margin-top:10px">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">' +
-            '<span style="font-size:11.5px;font-weight:500;color:var(--txt3)">訂單備註</span>' +
-            '<button class="btn btn-o btn-sm" id="ord-note-edit">✏ 編輯</button>' +
-          '</div>' +
-          '<div id="ord-note-view" style="padding:8px 10px;background:var(--p2);border-radius:var(--r);font-size:12px;color:var(--txt2);min-height:32px">' +
-            (selOrder.note ? selOrder.note : '<span style="color:var(--txt3)">（無備註）</span>') +
-          '</div>' +
-          '<div id="ord-note-edit-area" style="display:none">' +
-            '<textarea id="ord-note-inp" rows="3" style="width:100%;padding:8px 10px;border:1.5px solid var(--cr);border-radius:var(--r);font-family:var(--zh);font-size:12px;resize:none;outline:none;color:var(--txt);background:var(--w);margin-bottom:6px">' + (selOrder.note||'') + '</textarea>' +
-            '<div style="display:flex;gap:6px;justify-content:flex-end">' +
-              '<button class="btn btn-o btn-sm" id="ord-note-cancel">取消</button>' +
-              '<button class="btn btn-p btn-sm" id="ord-note-save">' + IC.check + ' 儲存</button>' +
-            '</div>' +
-          '</div>' +
-        '</div>' +
-        (selOrder.refundNote ? '<div style="margin-top:6px;padding:8px 10px;background:#fdecea;border:1px solid #f5c0bd;border-radius:var(--r);font-size:12px;color:#b71c1c"><strong>退款原因：</strong>' + selOrder.refundNote + '</div>' : '') +
-        '<div style="margin-top:14px;border-top:1.5px solid var(--p3);padding-top:12px">' +
-          '<div style="font-size:11px;font-weight:500;color:var(--txt3);margin-bottom:8px;letter-spacing:.5px">單項商品退款</div>' +
-          selOrder.items.map((it,idx) => {
-            const refQty = it.refundedQty || (it.refunded ? it.qty : 0);
-            const canRefund = it.qty - refQty;
-            const allRefunded = canRefund <= 0;
-            return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--p2)">' +
-              '<span style="flex:1;font-size:12.5px;' + (allRefunded?'text-decoration:line-through;color:var(--txt3)':'') + '">' +
-                it.name + ' ×' + it.qty +
-                (refQty>0&&!allRefunded ? '<span style="font-size:10px;color:var(--cr);margin-left:4px">（已退 '+refQty+'）</span>' : '') +
-                (it.spec?'<div style="font-size:10px;color:var(--txt3);margin-top:1px">'+it.spec+'</div>':'') +
-              '</span>' +
-              '<span class="tn" style="font-size:12.5px;color:var(--cr)">' + fm(it.price * canRefund) + '</span>' +
-              (!allRefunded ?
-                '<button class="btn btn-d btn-sm item-refund" data-oid="' + selOrder.id + '" data-idx="' + idx + '" data-max="' + canRefund + '" data-price="' + it.price + '">退款</button>' :
-                '<span class="bdg br" style="font-size:10px">已全退</span>') +
-            '</div>';
-          }).join('') +
+  // 若 selOrder 已不在訂單資料中（例如被刪除），清空
+  if (selOrder && !orders.some(o => o.id === selOrder.id)) selOrder = null;
+  if (selOrder) selOrder = orders.find(o => o.id === selOrder.id) || selOrder;
+  const EYE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const stPill = st => {
+    const c = st==='完成' ? ['#e3f1f7','#2f6f8f'] : st==='退款' ? ['#fdecea','#b71c1c'] : st==='部分退款' ? ['#fbe3e0','#8a2a22'] : ['#fff3d6','#8a6100'];
+    return '<span style="display:inline-block;padding:3px 12px;border-radius:20px;font-size:12px;white-space:nowrap;background:' + c[0] + ';color:' + c[1] + ';border:1px solid ' + c[1] + '33">' + (st==='完成'?'已完成':st) + '</span>';
+  };
+  const payPill = p => '<span style="display:inline-block;padding:3px 10px;border-radius:14px;font-size:11.5px;background:var(--p2);color:var(--txt2);white-space:nowrap">' + p + '</span>';
+  const itemCnt = o => o.items.reduce((t,it) => t + (it.qty||0), 0);
+  const drawer = selOrder ? (() => {
+    const o = selOrder;
+    const memberLine = o.customer + (o.memberId ? ' <span class="bdg bb" style="margin-left:4px;font-size:10px">會員</span>' : '');
+    const sub = o.items.reduce((t,it) => t + it.price*it.qty, 0);
+    const dis = (o.discAmt||0) + (o.discFix||0);
+    const gridCell = (k,v) => '<div><div style="font-size:12px;color:var(--txt3)">' + k + '</div><div style="font-size:13.5px;margin-top:3px;font-weight:400">' + v + '</div></div>';
+    return '<div id="ord-bd" style="position:fixed;inset:0;background:rgba(40,40,40,.4);z-index:150"></div>' +
+    '<aside id="ord-detail" style="position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);background:var(--p);z-index:151;overflow-y:auto;box-shadow:-8px 0 30px rgba(0,0,0,.18);display:flex;flex-direction:column">' +
+      '<div style="background:#6aa5c4;color:#fff;padding:24px 26px 22px;position:relative">' +
+        '<button id="ord-x" style="position:absolute;top:14px;right:14px;width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center">' + IC.x + '</button>' +
+        '<div style="font-size:11px;letter-spacing:.18em;opacity:.8;font-family:var(--en)">SALE RECEIPT</div>' +
+        '<div style="font-family:var(--en);font-size:20px;font-weight:500;margin-top:6px;word-break:break-all;padding-right:34px">' + o.id + '</div>' +
+        '<div style="font-size:12.5px;opacity:.9;margin-top:6px">' + o.date.replace(/-/g,'/') + '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:18px">' +
+          '<div><div style="font-size:11.5px;opacity:.85">實收金額</div><div style="font-family:var(--en);font-size:30px;font-weight:500;margin-top:2px">' + fm(o.total) + '</div></div>' +
+          '<div style="text-align:right"><div style="display:inline-block;padding:2px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.7);font-size:12px;margin-bottom:6px">' + (o.status==='完成'?'已完成':o.status) + '</div><div style="font-size:12px;opacity:.9">' + o.payment + '</div></div>' +
         '</div>' +
       '</div>' +
-    '</div>'
-  ) : '';
+      '<div style="padding:22px 22px 28px;display:flex;flex-direction:column;gap:16px">' +
+        '<div class="card" style="padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:14px 18px">' +
+          gridCell('會員', memberLine) + gridCell('付款方式', o.payment) +
+          gridCell('折扣合計', fm(dis)) + gridCell('商品件數', itemCnt(o) + ' 件') +
+        '</div>' +
+        '<div class="card"><div style="padding:13px 18px;border-bottom:1px solid var(--p2);font-weight:500;font-size:13.5px">商品明細</div>' +
+          o.items.map((it,idx) => {
+            const refQty = it.refundedQty || (it.refunded ? it.qty : 0);
+            const canRefund = it.qty - refQty, allRef = canRefund <= 0;
+            return '<div style="padding:11px 18px;border-bottom:1px solid var(--p2);display:flex;gap:10px;align-items:flex-start">' +
+              '<div style="flex:1;min-width:0;' + (allRef?'opacity:.5;text-decoration:line-through':'') + '">' +
+                '<div style="font-size:13px;font-weight:400">' + it.name + (it.spec ? ' <span style="color:var(--txt3)">・ ' + it.spec + '</span>' : '') +
+                  (refQty>0 && !allRef ? '<span style="color:var(--cr);font-size:11px;margin-left:5px;text-decoration:none">（已退 ' + refQty + '）</span>' : '') + '</div>' +
+                '<div style="font-size:11.5px;color:var(--txt3);margin-top:2px">' + fm(it.price) + ' × ' + it.qty + '</div>' +
+              '</div>' +
+              '<div style="text-align:right"><div class="tn" style="font-size:13px">' + fm(it.price*it.qty) + '</div>' +
+                (!allRef ? '<button class="btn btn-o btn-sm item-refund" style="margin-top:4px;font-size:11px;padding:2px 9px;color:var(--cr)" data-oid="' + o.id + '" data-idx="' + idx + '" data-max="' + canRefund + '" data-price="' + it.price + '">退款</button>'
+                         : '<div style="margin-top:4px"><span class="bdg br" style="font-size:10px">已全退</span></div>') + '</div>' +
+            '</div>';
+          }).join('') +
+          '<div style="padding:12px 18px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--txt2)">' +
+            '<div style="display:flex;justify-content:space-between"><span>小計</span><span class="tn">' + fm(sub) + '</span></div>' +
+            (o.discPct>0 ? '<div style="display:flex;justify-content:space-between;color:var(--cr)"><span>折扣 ' + o.discPct + '%</span><span class="tn">-' + fm(o.discAmt) + '</span></div>' : '') +
+            (o.discFix>0 ? '<div style="display:flex;justify-content:space-between;color:var(--cr)"><span>折扣金額</span><span class="tn">-' + fm(o.discFix) + '</span></div>' : '') +
+            '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;color:var(--txt);font-weight:500"><span>總額</span><span class="tn" style="font-family:var(--en);font-size:19px">' + fm(o.total) + '</span></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card" style="padding:14px 18px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">' +
+            '<span style="font-size:12px;color:var(--txt3)">訂單備註</span>' +
+            '<button class="btn btn-o btn-sm" id="ord-note-edit">✏ 編輯</button>' +
+          '</div>' +
+          '<div id="ord-note-view" style="font-size:13px;color:var(--txt2);min-height:22px">' + (o.note ? o.note : '<span style="color:var(--txt3)">（無備註）</span>') + '</div>' +
+          '<div id="ord-note-edit-area" style="display:none">' +
+            '<textarea id="ord-note-inp" rows="3" style="width:100%;padding:8px 10px;border:1.5px solid var(--cr);border-radius:var(--r);font-family:var(--zh);font-size:12.5px;resize:none;outline:none;color:var(--txt);background:var(--w);margin-bottom:6px">' + (o.note||'') + '</textarea>' +
+            '<div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn btn-o btn-sm" id="ord-note-cancel">取消</button><button class="btn btn-p btn-sm" id="ord-note-save">' + IC.check + ' 儲存</button></div>' +
+          '</div>' +
+        '</div>' +
+        (o.refundNote ? '<div style="padding:10px 14px;background:#fdecea;border:1px solid #f5c0bd;border-radius:var(--r);font-size:12.5px;color:#b71c1c"><strong>退款原因：</strong>' + o.refundNote + '</div>' : '') +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button class="btn btn-o" id="ord-print" style="flex:1;white-space:nowrap">' + IC.print + ' 列印收據</button>' +
+          (o.status==='處理中' ? '<button class="btn btn-p ord-done" style="flex:1;white-space:nowrap" data-oid="' + o.id + '">' + IC.check + ' 標記完成</button>' : '') +
+          '<button class="btn btn-o ord-del" style="flex:1;white-space:nowrap;color:#b3453b;border-color:#e0b4af;background:#fff" data-oid="' + o.id + '">' + IC.trash + ' 刪除訂單</button>' +
+          ((o.status==='完成'||o.status==='部分退款') ? '<button class="btn ord-ref" style="flex:1;white-space:nowrap;background:#c0584e;color:#fff;border-color:#c0584e" data-oid="' + o.id + '">↺ 辦理退貨</button>' : '') +
+        '</div>' +
+      '</div>' +
+    '</aside>';
+  })() : '';
 
-  // 計算快捷日期
   const _today = today();
   const _wd = new Date(); _wd.setDate(_wd.getDate() - _wd.getDay() + 1); // 本週一
   const _weekStart = localDateStr(_wd);
   const _monthStart = _today.slice(0,7) + '-01';
+  const sel = 'height:40px;padding:0 12px;border:1.5px solid var(--p3);border-radius:22px;font-family:var(--zh);font-size:12.5px;background:var(--w);color:var(--txt);outline:none;cursor:pointer';
+  const dinp = 'height:40px;padding:0 14px;border:1.5px solid var(--p3);border-radius:22px;font-family:var(--zh);font-size:12.5px;background:var(--w);color:var(--txt);outline:none;min-width:0';
+  const chip = (id, on, t) => '<button class="ichip' + (on?' on':'') + '" id="' + id + '" style="' + (on?'background:#6aa5c4;color:#fff':'') + '">' + t + '</button>';
 
   ge('pg').innerHTML =
-    '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">' +
-      '<div class="tabs" style="margin-bottom:0">' +
-        '<button class="tab' + (ordTab==='all'?' on':'') + '" id="ord-all">全部訂單</button>' +
-        '<button class="tab' + (ordTab==='active'?' on':'') + '" id="ord-act">待處理' +
-          (activeCount>0 ? '<span style="margin-left:5px;background:var(--cr);color:#fff;border-radius:10px;padding:0 6px;font-size:10px;font-family:var(--en)">'+activeCount+'</span>' : '') +
-        '</button>' +
-        '<button class="tab' + (ordTab==='refunded'?' on':'') + '" id="ord-ref-tab">已退款' +
-          (refundedCount>0 ? '<span style="margin-left:5px;background:#777;color:#fff;border-radius:10px;padding:0 6px;font-size:10px;font-family:var(--en)">'+refundedCount+'</span>' : '') +
-        '</button>' +
+    '<div class="card" style="margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:none">' +
+      '<div style="padding:16px 18px;display:flex;flex-wrap:wrap;gap:10px;align-items:center">' +
+        '<div class="inv-search" style="flex:1 1 260px;min-width:200px;padding:9px 16px">' + IC.search + '<input id="ord-q" placeholder="搜尋單號、會員姓名或手機…" value="' + ordQ.replace(/"/g,'&quot;') + '"></div>' +
+        '<div style="display:flex;gap:6px;align-items:center;flex:0 1 auto"><input type="date" id="ord-from" value="' + ordDateFrom + '" style="' + dinp + '"><span style="font-size:12px;color:var(--txt3)">至</span><input type="date" id="ord-to" value="' + ordDateTo + '" style="' + dinp + '"></div>' +
+        '<select id="ord-pay" style="' + sel + '"><option value="">全部付款</option>' + payOpts.map(p => '<option' + (ordPay===p?' selected':'') + '>' + p + '</option>').join('') + '</select>' +
+        '<select id="ord-st" style="' + sel + '"><option value="">全部狀態</option>' + ['完成','處理中','部分退款','退款'].map(p => '<option value="' + p + '"' + (ordSt===p?' selected':'') + '>' + (p==='完成'?'已完成':p) + '</option>').join('') + '</select>' +
       '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px;margin-left:auto;width:100%">' +
-        '<div style="display:flex;gap:6px;align-items:center">' +
-          '<button class="btn btn-o btn-sm' + (_today===ordDateFrom&&_today===ordDateTo?' btn-p':'') + '" id="ord-dt-today">今日</button>' +
-          '<button class="btn btn-o btn-sm' + (_weekStart===ordDateFrom&&_today===ordDateTo?' btn-p':'') + '" id="ord-dt-week">本週</button>' +
-          '<button class="btn btn-o btn-sm' + (_monthStart===ordDateFrom&&_today===ordDateTo?' btn-p':'') + '" id="ord-dt-month">本月</button>' +
-          (ordDateFrom||ordDateTo ? '<button class="btn btn-d btn-sm" id="ord-dt-clr">✕ 清除</button>' : '') +
-        '</div>' +
-        '<div style="display:flex;gap:6px;align-items:center">' +
-          '<input type="date" id="ord-from" value="' + ordDateFrom + '" style="flex:1;height:32px;padding:0 8px;border:1.5px solid var(--p3);border-radius:var(--r);font-size:12px;color:var(--txt1);background:var(--bg);min-width:0">' +
-          '<span style="font-size:12px;color:var(--txt3);flex-shrink:0">–</span>' +
-          '<input type="date" id="ord-to" value="' + ordDateTo + '" style="flex:1;height:32px;padding:0 8px;border:1.5px solid var(--p3);border-radius:var(--r);font-size:12px;color:var(--txt1);background:var(--bg);min-width:0">' +
-        '</div>' +
+      '<div style="padding:0 18px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
+        chip('ord-dt-today', _today===ordDateFrom&&_today===ordDateTo, '今日') + chip('ord-dt-week', _weekStart===ordDateFrom&&_today===ordDateTo, '本週') + chip('ord-dt-month', _monthStart===ordDateFrom&&_today===ordDateTo, '本月') +
+        (ordDateFrom||ordDateTo||ordPay||ordSt||ordQ ? '<button class="ichip" id="ord-dt-clr">✕ 清除篩選</button>' : '') +
+        '<span style="margin-left:auto;font-size:12px;color:var(--txt3)">共 ' + list.length + ' 筆　實收 <span class="tn" style="color:var(--txt2)">' + fm(listSum) + '</span></span>' +
       '</div>' +
     '</div>' +
-    (list.length===0 ?
-      '<div style="text-align:center;padding:32px;color:var(--txt3);font-size:12px">' +
-        (ordTab==='refunded' ? '此範圍內沒有退款或部分退款訂單' :
-         ordTab==='active'   ? '目前沒有待處理訂單' :
-         (ordDateFrom||ordDateTo) ? '此日期範圍內沒有訂單' : '尚無訂單') +
-      '</div>' : '') +
-    '<div style="display:grid;grid-template-columns:' + (selOrder?'1fr 320px':'1fr') + ';gap:16px">' +
-      '<div id="ord-wrap">' +
+    '<div id="ord-wrap">' +
       '<div class="bulk-bar">' +
         '<input type="checkbox" class="hdr-cb" title="全選">' +
         '<span style="font-size:12px">已選取 <span class="bulk-cnt">0</span> 筆</span>' +
@@ -3056,41 +3049,41 @@ PF.orders = function() {
         '<button class="btn btn-sm bulk-desel-all" style="background:rgba(255,255,255,.12);color:var(--p);border-color:rgba(255,255,255,.2)">取消</button>' +
         '<button class="btn btn-sm bulk-del-btn" disabled style="background:#b71c1c;color:#fff;border-color:#b71c1c;margin-left:auto">🗑 刪除選取</button>' +
       '</div>' +
-      '<div class="card" style="border-top:none;border-radius:0 0 var(--r2) var(--r2)"><div class="tw"><table>' +
-        '<thead><tr><th class="cb-th"></th><th>訂單編號</th><th class="hide-mob">日期</th><th class="hide-mob">客戶</th><th>金額</th><th class="hide-mob">付款</th><th class="hide-mob">狀態</th><th>操作</th></tr></thead>' +
+      '<div class="card" style="border-top:1px solid var(--p2);border-radius:0 0 var(--r2) var(--r2)"><div class="tw"><table>' +
+        '<thead><tr><th class="cb-th"></th><th>單號／日期</th><th class="hide-mob">會員</th><th class="hide-mob" style="text-align:center">件數</th><th class="hide-mob">付款</th><th style="text-align:right">金額</th><th style="text-align:right">狀態／操作</th></tr></thead>' +
         '<tbody>' +
-          list.map(o =>
+          (list.length ? list.map(o =>
             '<tr data-oid="' + o.id + '" style="cursor:pointer">' +
               '<td class="cb-td" onclick="event.stopPropagation()"><input type="checkbox" class="row-cb" data-id="' + o.id + '"></td>' +
-              '<td class="tn" style="color:var(--cr);font-weight:500;font-size:12px">' + o.id + '<div class="only-mob" style="font-size:11px;color:var(--txt3);font-weight:400">' + o.date.slice(5) + ' · ' + o.customer + '</div></td>' +
-              '<td class="tn hide-mob">' + o.date + '</td>' +
-              '<td class="hide-mob" style="font-weight:400">' + o.customer + (o.memberId?'<span class="bdg bb" style="margin-left:4px;font-size:10px">會員</span>':'') + (o.note?'<div style="font-size:10px;color:var(--txt3);margin-top:2px">📝 '+o.note+'</div>':'') + '</td>' +
-              '<td class="tn" style="font-weight:500">' + fm(o.total) + '<div class="only-mob" style="margin-top:3px">' + bdg(o.status) + '</div></td>' +
-              '<td class="hide-mob"><span class="bdg bb">' + o.payment + '</span></td>' +
-              '<td class="hide-mob">' + bdg(o.status) + '</td>' +
-              '<td><div style="display:flex;gap:4px">' +
-                (o.status==='處理中' ? '<button class="btn btn-p btn-sm ord-done" data-oid="'+o.id+'">' + IC.check + '</button>' : '') +
-                ((o.status==='完成'||o.status==='部分退款') ? '<button class="btn btn-o btn-sm ord-ref" data-oid="'+o.id+'">退款</button>' : '') +
-                '<button class="btn btn-d btn-sm ord-del" data-oid="'+o.id+'">' + IC.trash + '</button>' +
-              '</div></td>' +
+              '<td style="padding-top:11px;padding-bottom:11px"><div style="font-size:13px;font-weight:400;white-space:nowrap">' + o.id + '</div><div class="tn" style="font-size:11.5px;color:var(--txt3);margin-top:2px">' + o.date.replace(/-/g,'/') + '<span class="only-mob"> · ' + o.customer + '</span></div></td>' +
+              '<td class="hide-mob" style="font-weight:400">' + o.customer + (o.memberId?'<span class="bdg bb" style="margin-left:4px;font-size:10px">會員</span>':'') + (o.note?'<div style="font-size:10.5px;color:var(--txt3);margin-top:2px">📝 '+o.note+'</div>':'') + '</td>' +
+              '<td class="hide-mob tn" style="text-align:center;color:var(--txt2)">' + itemCnt(o) + '</td>' +
+              '<td class="hide-mob">' + payPill(o.payment) + '</td>' +
+              '<td class="tn" style="text-align:right;font-weight:500;white-space:nowrap">' + fm(o.total) + '</td>' +
+              '<td style="text-align:right"><div style="display:flex;gap:10px;align-items:center;justify-content:flex-end">' + stPill(o.status) +
+                '<button class="btn-g ord-view" data-oid="' + o.id + '" title="查看詳情" style="color:var(--txt3)">' + EYE + '</button></div></td>' +
             '</tr>'
-          ).join('') +
+          ).join('') : '<tr><td colspan="7" style="text-align:center;padding:36px;color:var(--txt3);font-size:12.5px">' + ((ordDateFrom||ordDateTo||ordPay||ordSt||ordQ) ? '沒有符合條件的訂單' : '尚無訂單') + '</td></tr>') +
         '</tbody>' +
       '</table></div></div>' +
     '</div>' +
-      detail +
-    '</div>';
+    drawer;
 
-  ge('ord-all').addEventListener('click',     () => { ordTab='all';      PF.orders(); });
-  ge('ord-act').addEventListener('click',     () => { ordTab='active';   PF.orders(); });
-  ge('ord-ref-tab')?.addEventListener('click',() => { ordTab='refunded'; PF.orders(); });
+  const fill = f => () => { f(); PF.orders(); };
+  const qEl = ge('ord-q');
+  qEl.addEventListener('input', () => { ordQ = qEl.value; PF.orders(); const e = ge('ord-q'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); });
+  ge('ord-pay').addEventListener('change', function() { ordPay = this.value; PF.orders(); });
+  ge('ord-st').addEventListener('change',  function() { ordSt = this.value;  PF.orders(); });
   ge('ord-dt-today')?.addEventListener('click', () => { ordDateFrom=_today; ordDateTo=_today; PF.orders(); });
   ge('ord-dt-week')?.addEventListener('click',  () => { ordDateFrom=_weekStart; ordDateTo=_today; PF.orders(); });
   ge('ord-dt-month')?.addEventListener('click', () => { ordDateFrom=_monthStart; ordDateTo=_today; PF.orders(); });
-  ge('ord-dt-clr')?.addEventListener('click',   () => { ordDateFrom=''; ordDateTo=''; PF.orders(); });
+  ge('ord-dt-clr')?.addEventListener('click',   () => { ordDateFrom=''; ordDateTo=''; ordPay=''; ordSt=''; ordQ=''; PF.orders(); });
   ge('ord-from')?.addEventListener('change', function() { ordDateFrom=this.value; PF.orders(); });
   ge('ord-to')?.addEventListener('change',   function() { ordDateTo=this.value;   PF.orders(); });
-  if (selOrder) ge('ord-x')?.addEventListener('click', () => { selOrder=null; PF.orders(); });
+  window._ordEsc && document.removeEventListener('keydown', window._ordEsc);
+  window._ordEsc = e => { if (e.key === 'Escape' && selOrder && !document.querySelector('.ovm')) { selOrder = null; if (ge('ord-detail')) PF.orders(); document.removeEventListener('keydown', window._ordEsc); } };
+  if (selOrder) document.addEventListener('keydown', window._ordEsc);
+  if (selOrder) { ge('ord-x')?.addEventListener('click', () => { selOrder=null; PF.orders(); }); ge('ord-bd')?.addEventListener('click', () => { selOrder=null; PF.orders(); }); }
   if (selOrder) ge('ord-print')?.addEventListener('click', () => {
     const mem = selOrder.memberId ? members.find(m => m.id === selOrder.memberId) : null;
     showReceiptModal(selOrder, mem, () => PF.orders());
@@ -3123,9 +3116,9 @@ PF.orders = function() {
     PF.orders();
   });
 
-  ge('pg').querySelector('tbody').querySelectorAll('tr').forEach(tr => {
+  ge('ord-wrap').querySelectorAll('tbody tr[data-oid]').forEach(tr => {
     tr.addEventListener('click', e => {
-      if (e.target.closest('button')) return;
+      if (e.target.closest('button') && !e.target.closest('.ord-view')) return;
       selOrder = orders.find(o => o.id===tr.dataset.oid);
       PF.orders();
     });
@@ -3928,9 +3921,10 @@ PF.reports = function() {
     const area = smooth(pts) + ' L' + x(6) + ',' + y(0) + ' L' + x(0) + ',' + y(0) + ' Z';
     const dots = pts.map((p,i) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3.5" fill="var(--cr)"><title>' + days[i].l + '　' + fm(vals[i]) + '</title></circle>').join('');
     const hasL = liveDays.some(v => v > 0);
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block">' + grid + xl +
+    window._ovTip = { W, H, L, R, T, B, xs: pts.map(p=>p[0]), ys: pts.map(p=>p[1]), labels: days.map(d=>d.l), vals, liveDays, hasL };
+    return '<div id="ov-chart" style="position:relative"><svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:auto;display:block"><line id="ov-guide" x1="0" x2="0" y1="' + T + '" y2="' + (H-B) + '" stroke="var(--cr)" stroke-dasharray="3 3" opacity="0"/><circle id="ov-hot" r="5.5" fill="#FFD770" stroke="var(--cr)" stroke-width="2" opacity="0"/>' + grid + xl +
       '<path d="' + area + '" fill="var(--cr)" opacity=".08"/><path d="' + smooth(pts) + '" fill="none" stroke="var(--cr)" stroke-width="2.5" stroke-linecap="round"/>' + dots +
-      (hasL ? '<path d="' + smooth(lpts) + '" fill="none" stroke="#a67c3d" stroke-width="2" stroke-dasharray="5 4"/>' : '') + '</svg>';
+      (hasL ? '<path d="' + smooth(lpts) + '" fill="none" stroke="#a67c3d" stroke-width="2" stroke-dasharray="5 4"/>' : '') + '</svg><div id="ov-tip" style="position:absolute;pointer-events:none;opacity:0;transition:opacity .12s;background:#fff;border:1px solid var(--p3);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);padding:7px 12px;font-size:12px;white-space:nowrap;z-index:5"></div></div>';
   })();
   const kpi = (lbl, val, sub) => '<div class="sc"><div class="sc-acc"></div><div class="sc-lbl">' + lbl + '</div><div class="sc-val" style="font-size:26px">' + val + '</div><div class="sc-sub">' + sub + '</div></div>';
   const topHTML =
@@ -3998,6 +3992,28 @@ PF.reports = function() {
       '<thead><tr><th>商品名稱</th><th>分類</th><th>售價</th><th>成本</th><th>毛利率</th><th>庫存</th><th>狀態</th></tr></thead><tbody>' +
       products.map(p=>{const mg=marginLabel(p),gr=mg.lo;return '<tr><td style="font-weight:400">'+p.name+'</td><td><span class="bdg bi">'+p.cat+'</span></td><td class="tn">'+priceLabel(p)+'</td><td class="tn" style="color:var(--txt3)">'+costLabel(p)+'</td><td class="tn" style="color:'+(gr>=50?'#1e6b2e':gr>=30?'#7a5800':'#b71c1c')+';font-weight:500">'+mg.text+'</td><td class="tn">'+p.stock+' '+p.unit+'</td><td>'+(p.stock===0?'<span class="bdg br">缺貨</span>':p.stock<=p.lowStock?'<span class="bdg ba">偏低</span>':'<span class="bdg bg">正常</span>')+'</td></tr>';}).join('') +
       '</tbody></table></div></div>';
+  (function(){
+    const box = ge('ov-chart'), T = window._ovTip; if (!box || !T) return;
+    const svg = box.querySelector('svg'), tip = ge('ov-tip'), guide = ge('ov-guide'), hot = ge('ov-hot');
+    const show = e => {
+      const r = svg.getBoundingClientRect(); if (!r.width) return;
+      const cx = (e.clientX - r.left) / r.width * T.W;
+      let k = 0, best = 1e9; T.xs.forEach((x,i) => { const d = Math.abs(x - cx); if (d < best) { best = d; k = i; } });
+      guide.setAttribute('x1', T.xs[k]); guide.setAttribute('x2', T.xs[k]); guide.setAttribute('opacity', '.5');
+      hot.setAttribute('cx', T.xs[k]); hot.setAttribute('cy', T.ys[k]); hot.setAttribute('opacity', '1');
+      tip.innerHTML = '<div style="color:var(--txt3);font-size:11px">' + T.labels[k] + '</div><div style="font-family:var(--en);font-size:16px;font-weight:500;color:var(--cr)">' + fm(T.vals[k]) + '</div>' +
+        (T.hasL && T.liveDays[k] > 0 ? '<div style="font-size:11px;color:#a67c3d">活體 ' + fm(T.liveDays[k]) + '</div>' : '');
+      tip.style.opacity = '1';
+      const px = T.xs[k] / T.W * r.width, py = T.ys[k] / T.H * r.height;
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      let left = px + 14; if (left + tw > r.width) left = px - tw - 14;
+      tip.style.left = Math.max(0, left) + 'px'; tip.style.top = Math.max(0, Math.min(r.height - th, py - th/2)) + 'px';
+    };
+    const hide = () => { tip.style.opacity = '0'; guide.setAttribute('opacity','0'); hot.setAttribute('opacity','0'); };
+    svg.addEventListener('mousemove', show); svg.addEventListener('mouseleave', hide);
+    svg.addEventListener('touchstart', e => show(e.touches[0]), {passive:true});
+    svg.addEventListener('touchmove', e => show(e.touches[0]), {passive:true});
+  })();
   const ovb = ge('ov-go-pos'); if (ovb) ovb.addEventListener('click', () => navigateTo('pos'));
 };
 
