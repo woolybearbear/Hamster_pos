@@ -489,6 +489,7 @@ tr.off td{color:var(--txt3)}
 .cam-log{display:flex;flex-direction:column;gap:4px;font-size:15px}.cam-log div{background:rgba(255,255,255,.12);border-radius:8px;padding:8px 12px}.cam-log div:first-child{background:rgba(76,195,138,.28)}.cam-log .bad,.cam-log .bad:first-child{background:rgba(229,97,90,.3)}
 .cam-tip{font-size:13px;color:rgba(255,255,255,.7);text-align:center}.cam-done{height:52px;font-size:16px}
 body:has(.cam) .toast{display:none}
+.var-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2)}.var-bcr{flex-basis:100%;display:flex;gap:6px}.var-bcr .fi{flex:1;min-width:0}.var-bcr .btn{flex:none;height:42px}
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("wm_theme2")||"latte"}catch(e){}window.__THEMES=[["latte", "奶茶可可", "#8A6A57", "#F8E0A6", "#FAF6F2"], ["pine", "松墨綠", "#1D3B34", "#F3DC7B", "#F1F4F2"], ["navy", "深海藍", "#22395A", "#F3DC7B", "#F1F4F8"], ["sky", "晴空藍", "#376C8E", "#FBE38E", "#F0F5F9"], ["cocoa", "可可棕", "#47332B", "#F0CE84", "#F6F3F1"], ["berry", "莓果紫", "#4F2C44", "#F4C9CF", "#F7F3F6"], ["ink", "石墨灰", "#2C2E33", "#DCC9A0", "#F3F3F4"]]</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -1744,7 +1745,7 @@ function openHeldCartsModal() {
 function productMatches(p, query, withCat) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
-  const hay = [p.name, p.brand, p.barcode, p.spec, withCat ? p.cat : '', ...(p.variants || []).map(v => v.name)]
+  const hay = [p.name, p.brand, p.barcode, p.spec, withCat ? p.cat : '', ...(p.variants || []).map(v => v.name + ' ' + (v.barcode || ''))]
     .filter(Boolean).join(' ').toLowerCase();
   return q.split(/\s+/).every(tok => hay.includes(tok));
 }
@@ -2261,7 +2262,7 @@ function exportInventoryExcel() {
   let nOut = 0, nLow = 0, totalValue = 0, nVariantRows = 0;
   sorted.forEach(p => {
     const lines = (p.variants && p.variants.length)
-      ? p.variants.map(v => ({ spec: v.name, price: variantPrice(p, v), cost: variantCost(p, v) || 0, stock: v.stock || 0, reserved: variantReserved(p, v, rm), key: p.id + '::' + v.id, isVar: true }))
+      ? p.variants.map(v => ({ spec: v.name, price: variantPrice(p, v), cost: variantCost(p, v) || 0, stock: v.stock || 0, reserved: variantReserved(p, v, rm), key: p.id + '::' + v.id, isVar: true, bc: v.barcode || '' }))
       : [{ spec: p.spec || '', price: p.price || 0, cost: p.cost || 0, stock: p.stock || 0, reserved: productReserved(p, rm), key: p.id, isVar: false }];
     lines.forEach(ln => {
       const low = p.lowStock ?? 5;
@@ -2271,7 +2272,7 @@ function exportInventoryExcel() {
       const dem = demand[ln.key] || 0;
       const suggest = Math.max(0, low - ln.stock) + dem;
       totalValue += ln.stock * ln.cost;
-      aoa.push([p.cat || '', p.name, ln.spec, p.barcode || '', p.unit || '', ln.price, ln.cost, ln.stock, ln.reserved,
+      aoa.push([p.cat || '', p.name, ln.spec, ln.bc || p.barcode || '', p.unit || '', ln.price, ln.cost, ln.stock, ln.reserved,
         Math.max(0, ln.stock - ln.reserved), low, status, dem, suggest, '', 0, ln.stock * ln.cost]);
       meta.push({ stock: ln.stock, cost: ln.cost, low, dem, suggest });
     });
@@ -2418,7 +2419,7 @@ function renderInvTable() {
       '<td><div class="ops inv-ops"><button class="btn btn-o btn-sm inv-restock" data-id="' + p.id + '">進貨</button>' +
         op('inv-edit', hasV ? '編輯與管理規格' : '編輯', IC.edit) + op('inv-list', isListed(p)?'下架':'上架', isListed(p)?IC.eyeoff:IC.eye) +
         op('inv-up', '上移', IC.up) + op('inv-dn', '下移', IC.down) + op('inv-del del', '刪除', IC.trash) + '</div></td></tr>';
-    if (open) row += p.variants.map(v => '<tr class="inv-sub"><td></td><td style="padding-left:36px">' + v.name + '<div class="only-mob tn">' + fm(variantPrice(p, v)) + '</div></td><td class="hide-mob"></td>' +
+    if (open) row += p.variants.map(v => '<tr class="inv-sub"><td></td><td style="padding-left:36px">' + v.name + (v.barcode ? '<div class="xs mut">' + v.barcode + '</div>' : '') + '<div class="only-mob tn">' + fm(variantPrice(p, v)) + '</div></td><td class="hide-mob"></td>' +
         '<td class="tn hide-mob r">' + fm(variantPrice(p, v)) + '</td><td class="tn hide-mob r mut">' + fm(variantCost(p, v)||0) + '</td><td>' + stk(v.stock || 0) + '</td><td></td></tr>').join('');
     return row;
   }).join('');
@@ -2773,10 +2774,10 @@ function openProdModal(id) {
 
   // 條碼：即時提醒重複；隨機碼用店內專用的 13 碼格式（2 開頭、含檢查碼），一般掃碼槍都讀得到
   const bcHint = () => {
-    const c = ge('pf-bc').value.trim(), dup = c && products.find(x => x.barcode === c && x.id !== id), h = ge('pf-bc-hint');
-    h.style.color = dup ? 'var(--bad)' : ''; h.textContent = dup ? '這組條碼已經是「' + dup.name + '」在用，請換一組' : '商品包裝上已有條碼時，請填那一組；沒有才需要產生';
+    const c = ge('pf-bc').value.trim(), dup = typeof whoHas === 'function' ? whoHas(c, 'p') : '', h = ge('pf-bc-hint'); if (!h) return;
+    h.style.color = dup ? 'var(--bad)' : ''; h.textContent = dup ? '這組條碼' + dup + '已經在用，請換一組' : toggle.checked ? '有規格時，建議每個規格各設一組條碼（在下方規格清單填），掃了就直接加入那個規格；這裡可以留空' : '商品包裝上已有條碼時，請填那一組；沒有才需要產生';
   };
-  ge('pf-bc').addEventListener('input', bcHint); bcHint();
+  ge('pf-bc').addEventListener('input', () => { bcHint(); varHints(); });
   const fillBc = async code => {
     const cur = ge('pf-bc').value.trim();
     if (cur && cur !== code && !(await uiConfirm('這個商品已經有條碼 ' + cur + '，要換成新的嗎？\n如果已經貼了標籤，換掉之後舊標籤會掃不到。'))) return;
@@ -2784,12 +2785,7 @@ function openProdModal(id) {
   };
   ov.querySelector('#pf-bc-cam').addEventListener('click', () => openCamScanner({ title: '掃描商品條碼', onCode: code => { fillBc(code); return 'close'; } }));
   ov.querySelector('#pf-bc-rnd').addEventListener('click', () => {
-    const used = new Set(products.map(x => x.barcode).filter(Boolean)); let code;
-    do {
-      const d = '2' + Array.from({ length: 11 }, () => Math.floor(Math.random() * 10)).join('');
-      code = d + (10 - [...d].reduce((s, n, i) => s + n * (i % 2 ? 3 : 1), 0) % 10) % 10;
-    } while (used.has(code));
-    fillBc(code);
+    fillBc(randomCode(new Set([...codeOwners(id).keys(), ...myCodes('p').map(x => x[0])])));
   });
   ov.querySelector('#pf-bc-gen').addEventListener('click', () => {
     let cat = ge('pf-cat').value;
@@ -2799,7 +2795,7 @@ function openProdModal(id) {
       prefix = 'P';
       showToast('⚠ 「' + cat + '」還沒設定字首，先用預設 P，建議到管理設定裡補上');
     }
-    const existing = new Set(products.map(x => x.barcode).filter(Boolean));
+    const existing = new Set([...codeOwners(id).keys(), ...myCodes('p').map(x => x[0])]);
     let n = 1, code;
     do { code = prefix + String(n).padStart(4, '0'); n++; } while (existing.has(code));
     fillBc(code);
@@ -2825,15 +2821,28 @@ function openProdModal(id) {
 
   function renderVarRows() {
     varList.innerHTML = editVariants.map((v,i) =>
-      '<div style="display:flex;gap:6px;align-items:center" data-vi="'+i+'">' +
+      '<div class="var-row" data-vi="'+i+'">' +
         '<input class="fi var-nm" data-vi="'+i+'" placeholder="規格名稱，例：紅色 / M 號" value="'+(v.name||'')+'" style="flex:2">' +
-        '<input class="fi var-pr" data-vi="'+i+'" type="number" min="0" placeholder="售價（空白＝同商品）" value="'+(v.price>0?v.price:'')+'"'+(isStaffMode()?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
-        '<input class="fi var-co" data-vi="'+i+'" type="number" min="0" placeholder="成本（空白＝同商品）" value="'+(v.cost>0?v.cost:'')+'"'+(isStaffMode()?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
+        '<input class="fi var-pr" data-vi="'+i+'" type="number" min="0" placeholder="售價" title="空白＝同商品售價" value="'+(v.price>0?v.price:'')+'"'+(isStaffMode()?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
+        '<input class="fi var-co" data-vi="'+i+'" type="number" min="0" placeholder="成本" title="空白＝同商品成本" value="'+(v.cost>0?v.cost:'')+'"'+(isStaffMode()?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
         '<input class="fi var-st" data-vi="'+i+'" type="number" placeholder="庫存" value="'+(v.stock??0)+'" style="flex:1;min-width:0">' +
-        '<button type="button" class="btn-g var-del" data-vi="'+i+'" style="flex:none;color:var(--bad)">' + IC.x + '</button>' +
+        '<button type="button" class="btn-g var-del" data-vi="'+i+'" style="flex:none;color:var(--bad)" aria-label="刪除這個規格">' + IC.x + '</button>' +
+        '<div class="var-bcr"><input class="fi var-bc" data-vi="'+i+'" placeholder="這個規格的條碼（選填）" aria-label="規格條碼" value="'+String(v.barcode||'').replace(/"/g,'&quot;')+'">' +
+          '<button type="button" class="btn btn-o btn-sm touch-only var-cam" data-vi="'+i+'" title="用相機掃這個規格的條碼">' + IC.camera + '掃描</button><button type="button" class="btn btn-o btn-sm var-rnd" data-vi="'+i+'">隨機產生</button></div>' +
+        '<div class="xs var-hint" data-vi="'+i+'" style="flex-basis:100%;color:var(--bad)"></div>' +
       '</div>'
     ).join('') || '<div style="font-size:13px;color:var(--txt3)">尚未新增規格，點下方按鈕新增第一個</div>';
+    varHints(); bcHint();
   }
+  // 這個商品自己的所有條碼（商品＋各規格），用來檢查彼此重複
+  const myCodes = skip => { const L = []; const c = ge('pf-bc').value.trim(); if (c && skip !== 'p') L.push([c, '這個商品']); if (toggle.checked) editVariants.forEach((v, k) => { const b = String(v.barcode || '').trim(); if (b && k !== skip) L.push([b, '規格「' + (v.name || '未命名') + '」']); }); return L; };
+  const whoHas = (code, skip) => { if (!code) return ''; const o = codeOwners(id).get(code); if (o) return '「' + o + '」'; const m = myCodes(skip).find(x => x[0] === code); return m ? m[1] : ''; };
+  function varHints() { varList.querySelectorAll('.var-hint').forEach(h => { const k = +h.dataset.vi, w = whoHas(String(editVariants[k]?.barcode || '').trim(), k); h.textContent = w ? '這組條碼' + w + '已經在用，請換一組' : ''; }); }
+  const setVarBc = async (k, code) => {
+    const cur = String(editVariants[k].barcode || '').trim();
+    if (cur && cur !== code && !(await uiConfirm('這個規格已經有條碼 ' + cur + '，要換成新的嗎？\n如果已經貼了標籤，換掉之後舊標籤會掃不到。'))) return;
+    editVariants[k].barcode = code; const inp = varList.querySelector('.var-bc[data-vi="' + k + '"]'); if (inp) inp.value = code; varHints(); bcHint();
+  };
   function syncStockTotal() {
     if (toggle.checked) {
       const total = editVariants.reduce((s,v)=>s+(parseInt(v.stock)||0),0);
@@ -2861,8 +2870,11 @@ function openProdModal(id) {
     if (e.target.classList.contains('var-st')) { editVariants[vi].stock = parseInt(e.target.value)||0; syncStockTotal(); }
     if (e.target.classList.contains('var-pr')) editVariants[vi].price = parseFloat(e.target.value)||null;
     if (e.target.classList.contains('var-co')) editVariants[vi].cost = parseFloat(e.target.value)||null;
+    if (e.target.classList.contains('var-bc')) { editVariants[vi].barcode = e.target.value; varHints(); bcHint(); }
   });
   varList.addEventListener('click', e => {
+    const rb = e.target.closest('.var-rnd,.var-cam');
+    if (rb) { const k = +rb.dataset.vi; if (rb.classList.contains('var-rnd')) setVarBc(k, randomCode(new Set([...codeOwners(id).keys(), ...myCodes().map(x => x[0])]))); else openCamScanner({ title: '掃描「' + (editVariants[k].name || '這個規格') + '」的條碼', onCode: code => { setVarBc(k, code); return 'close'; } }); return; }
     const btn = e.target.closest('.var-del'); if (!btn) return;
     editVariants.splice(parseInt(btn.dataset.vi), 1);
     renderVarRows(); syncStockTotal();
@@ -2876,7 +2888,7 @@ function openProdModal(id) {
       if (!cat) { uiAlert('請輸入新分類的名稱'); ge('pf-cat-new').focus(); return; }
     }
     const useVariants = toggle.checked;
-    const finalVariants = useVariants ? editVariants.filter(v => v.name && v.name.trim()).map(v => ({id:v.id, name:v.name.trim(), stock:Math.max(0,parseInt(v.stock)||0), price: v.price>0 ? v.price : null, cost: v.cost>0 ? v.cost : null})) : [];
+    const finalVariants = useVariants ? editVariants.filter(v => v.name && v.name.trim()).map(v => ({id:v.id, name:v.name.trim(), stock:Math.max(0,parseInt(v.stock)||0), price: v.price>0 ? v.price : null, cost: v.cost>0 ? v.cost : null, barcode: String(v.barcode||'').trim()})) : [];
     const stockVal = useVariants ? finalVariants.reduce((s,v)=>s+v.stock,0) : (+ge('pf-st').value || 0);
     const data = {name:ge('pf-nm').value.trim(),cat,owner:(p&&p.owner)||'共同',price:+ge('pf-pr').value,cost:+ge('pf-co').value,stock:stockVal,unit:ge('pf-un').value.trim(),lowStock:+ge('pf-lo').value||5,brand:ge('pf-brand').value.trim(),listed:ge('pf-listed').value!=='off',live:ge('pf-live').checked,barcode:ge('pf-bc').value.trim(),spec:ge('pf-sp').value.trim(),variants:finalVariants};
     if (useVariants && !data.price && finalVariants.length && finalVariants.every(v => v.price > 0)) {
@@ -2884,10 +2896,13 @@ function openProdModal(id) {
     }
     if (!data.name||!data.price) { uiAlert('請填寫商品名稱與售價（如果每個規格都有各自售價，可以只填規格售價）'); return; }
     if (useVariants && !finalVariants.length) { uiAlert('已勾選「有多種規格」，請至少新增一個規格選項，或取消勾選'); return; }
-    if (data.barcode) {
-      const dup = products.find(x => x.barcode === data.barcode && x.id !== id);
-      if (dup) { uiAlert('這組條碼已經被商品「' + dup.name + '」使用了，請換一組，不然掃碼槍會加錯商品'); return; }
-    }
+    // 商品與各規格的條碼：不能跟別的商品重複，也不能彼此重複
+    { const own = codeOwners(id), seen = new Map(), list = [[data.barcode, '這個商品']].concat(finalVariants.map(v => [v.barcode, '規格「' + v.name + '」'])).filter(x => x[0]);
+      for (const [c, who] of list) {
+        if (own.has(c)) { uiAlert(who + '的條碼 ' + c + ' 已經被「' + own.get(c) + '」使用了，請換一組，不然掃碼會加錯商品'); return; }
+        if (seen.has(c)) { uiAlert(seen.get(c) + '和' + who + '用了同一組條碼 ' + c + '，請換一組'); return; }
+        seen.set(c, who);
+      } }
     if (id) { const i=products.findIndex(p=>p.id===id); products[i]={...products[i],...data}; }
     else { const maxOrder = products.reduce((m,p) => Math.max(m, p.sortOrder??0), -1); products.push({id:'P'+Date.now(),...data, sortOrder: maxOrder+1}); }
     close(); saveToLocal(); PF.inventory();
@@ -5029,22 +5044,47 @@ function openCatModal() {
 // ══ 掃碼槍：在收銀台任何地方直接掃就會加入購物車 ══
 // 掃碼槍＝極快連打＋Enter。這裡讀的是實體按鍵位置（e.code），所以注音輸入法開著也讀得到正確數字
 let _beepCtx = null;
-function errorBeep() { try { _beepCtx = _beepCtx || new (window.AudioContext || window.webkitAudioContext)(); const o = _beepCtx.createOscillator(), g = _beepCtx.createGain(), t = _beepCtx.currentTime; o.frequency.value = 220; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(g).connect(_beepCtx.destination); o.start(t); o.stop(t + .35); } catch (e) {} }
-function findByBarcode(code) {
-  const ex = products.filter(p => p.barcode && p.barcode === code); if (ex.length) return ex;
-  const lc = code.toLowerCase(); return products.filter(p => p.barcode && p.barcode.toLowerCase() === lc);
+const audioCtx = () => { try { _beepCtx = _beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (_beepCtx.state === 'suspended') _beepCtx.resume(); } catch (e) {} return _beepCtx; };
+// iPhone／iPad 要先有一次點擊才允許發聲，第一次碰螢幕就先準備好
+['pointerdown','keydown'].forEach(n => document.addEventListener(n, audioCtx, { once: true, capture: true }));
+// 成功：短促的「滴」
+function okBeep() { const c = audioCtx(); if (!c) return; try { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime; o.type = 'square'; o.frequency.value = 2400; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.09, t + .005); g.gain.setValueAtTime(.09, t + .07); g.gain.exponentialRampToValueAtTime(.0001, t + .1); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .11); } catch (e) {} }
+function errorBeep() { try { audioCtx(); const o = _beepCtx.createOscillator(), g = _beepCtx.createGain(), t = _beepCtx.currentTime; o.frequency.value = 220; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(g).connect(_beepCtx.destination); o.start(t); o.stop(t + .35); } catch (e) {} }
+// 所有條碼 → 使用者（商品，或商品的某個規格）
+function barcodeHits(code, exact) {
+  const out = [], same = exact ? (a => a === code) : (a => a === code || a.toLowerCase() === code.toLowerCase());
+  products.forEach(p => { if (p.barcode && same(p.barcode)) out.push({ p, v: null }); (p.variants || []).forEach(v => { if (v.barcode && same(v.barcode)) out.push({ p, v }); }); });
+  return out;
 }
-// 回傳 true＝找到唯一商品（不論最後有沒有加成功）
+function findByBarcode(code) { const ex = barcodeHits(code, true); return ex.length ? ex : barcodeHits(code, false); }
+// 其他商品已用掉的條碼（code → 顯示名稱），檢查重複用
+function codeOwners(exceptPid) {
+  const m = new Map();
+  products.forEach(p => { if (p.id === exceptPid) return; if (p.barcode) m.set(p.barcode, p.name); (p.variants || []).forEach(v => { if (v.barcode) m.set(v.barcode, p.name + '（' + v.name + '）'); }); });
+  return m;
+}
+// 店內專用 13 碼（2 開頭＋檢查碼）
+function randomCode(used) {
+  let code;
+  do { const d = '2' + Array.from({ length: 11 }, () => Math.floor(Math.random() * 10)).join(''); code = d + (10 - [...d].reduce((s, n, i) => s + n * (i % 2 ? 3 : 1), 0) % 10) % 10; } while (used.has(code));
+  return code;
+}
+// 回傳 true＝找到唯一的商品或規格（不論最後有沒有加成功）
 function scanCode(code) {
   const m = findByBarcode(code), bad = t => { errorBeep(); showToast('⚠ ' + t); };
-  if (m.length > 1) { bad('有多個商品用同一個條碼，請檢查商品設定'); return false; }
+  if (m.length > 1) { bad('有多個商品或規格用同一個條碼，請檢查商品設定'); return false; }
   if (!m.length) { bad('查無此條碼商品：' + code); return false; }
-  const p = m[0], qty = () => cart.reduce((s, x) => s + x.qty, 0), n0 = qty();
-  if (!isListed(p)) { bad('此商品已下架：' + p.name); return true; }
-  if (productAvail(p) === 0) { bad('已售完，沒有加入：' + p.name); return true; }
-  addToCart(p.id);
-  if (qty() > n0) showToast('✅ 已加入：' + p.name);
-  else if (!(p.variants && p.variants.length)) bad('庫存不夠，沒有再加：' + p.name);
+  const { p, v } = m[0], nm = p.name + (v ? '（' + v.name + '）' : ''), qty = () => cart.reduce((s, x) => s + x.qty, 0), n0 = qty();
+  if (!isListed(p)) { bad('此商品已下架：' + nm); return true; }
+  if (v) {
+    if ((v.stock || 0) - variantReserved(p, v) <= 0) { bad('已售完，沒有加入：' + nm); return true; }
+    addVariantToCart(p.id, v.id);
+  } else {
+    if (productAvail(p) === 0) { bad('已售完，沒有加入：' + nm); return true; }
+    addToCart(p.id);
+  }
+  if (qty() > n0) { okBeep(); showToast('✅ 已加入：' + nm); }
+  else if (v || !(p.variants && p.variants.length)) bad('庫存不夠，沒有再加：' + nm);
   return true;
 }
 (() => {
@@ -5109,7 +5149,7 @@ async function openCamScanner(opts) {
     const now = Date.now(); if (code === lastCode && now - lastAt < 1300) { lastAt = now; return; } // 同一個條碼一直停在鏡頭前不重複加；移開再掃才算下一件
     lastCode = code; lastAt = now;
     const r = opts.onCode(code, stop);
-    if (r === 'close') { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} stop(); return; }
+    if (r === 'close') { okBeep(); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} stop(); return; }
     if (!r) return;
     box.classList.remove('ok', 'bad'); void box.offsetWidth; box.classList.add(r.ok ? 'ok' : 'bad');
     try { navigator.vibrate && navigator.vibrate(r.ok ? 60 : [60, 80, 60]); } catch (e) {}
@@ -5154,11 +5194,11 @@ async function openCamScanner(opts) {
 // 收銀台：連續掃，一件一件加進購物車
 function posCamScan() {
   openCamScanner({ title: '相機掃描結帳', keep: true, onCode: (code, stop) => {
-    const m = findByBarcode(code);
-    if (m.length === 1 && m[0].variants && m[0].variants.length && isListed(m[0]) && productAvail(m[0]) > 0) { stop(); scanCode(code); return null; } // 要選規格，先收起相機
+    const m = findByBarcode(code), h = m.length === 1 ? m[0] : null;
+    if (h && !h.v && h.p.variants && h.p.variants.length && isListed(h.p) && productAvail(h.p) > 0) { stop(); scanCode(code); return null; } // 商品條碼沒指定規格，先收起相機讓你選
     const n0 = cart.reduce((s, x) => s + x.qty, 0); scanCode(code);
     const ok = cart.reduce((s, x) => s + x.qty, 0) > n0, t = document.querySelector('.toast')?.textContent || '';
-    return { ok, text: ok ? '＋ ' + m[0].name + '　目前共 ' + cart.reduce((s, x) => s + x.qty, 0) + ' 件，' + fm(cart.reduce((s, x) => s + x.price * x.qty, 0)) : t || '查無此條碼：' + code };
+    return { ok, text: ok ? '＋ ' + h.p.name + (h.v ? '（' + h.v.name + '）' : '') + '　目前共 ' + cart.reduce((s, x) => s + x.qty, 0) + ' 件，' + fm(cart.reduce((s, x) => s + x.price * x.qty, 0)) : t || '查無此條碼：' + code };
   } });
 }
 
