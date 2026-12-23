@@ -470,6 +470,25 @@ tr.off td{color:var(--txt3)}
 .cp-ft{padding:11px 18px 12px}.ct-row{margin-bottom:1px}.ct-tot{margin-bottom:9px}.ct-tot .amt{font-size:34px}
 .cp-ft .btn-lg{height:50px}.cp-hold{margin-top:7px}.cp-hold .btn{height:36px;font-size:13px}
 @media(hover:none){.qb{width:34px;height:34px}.cit{min-height:46px}}
+
+/* 相機掃描：只在有觸控螢幕的裝置顯示 */
+.touch-only{display:none!important}
+@media (any-pointer:coarse){.touch-only{display:inline-flex!important}}
+.cam{position:fixed;inset:0;z-index:600;background:#000;color:#fff;display:flex;flex-direction:column;animation:fd .25s}
+.cam-top{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 10px 10px 20px;font-size:17px}
+.cam-x{width:44px;height:44px;border:0;background:rgba(255,255,255,.14);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.cam-view{flex:1;position:relative;overflow:hidden;min-height:0}
+.cam-view video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam-box{position:absolute;left:50%;top:50%;width:min(80%,520px);aspect-ratio:2.2;transform:translate(-50%,-50%);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.45);outline:3px solid rgba(255,255,255,.9);outline-offset:-3px;transition:outline-color .2s}
+.cam-box i{position:absolute;left:8%;right:8%;top:50%;height:2px;background:var(--star);box-shadow:0 0 10px var(--star);opacity:.9}
+.cam-box.ok{animation:camok .7s}.cam-box.bad{animation:cambad .7s}
+@keyframes camok{0%,40%{outline-color:#4CC38A;background:rgba(76,195,138,.18)}}
+@keyframes cambad{0%,40%{outline-color:#E5615A;background:rgba(229,97,90,.18)}}
+.cam-msg{position:absolute;left:24px;right:24px;top:50%;transform:translateY(-50%);text-align:center;font-size:16px;line-height:1.6}.cam-msg.err{background:rgba(0,0,0,.75);padding:18px;border-radius:12px}
+.cam-bot{padding:14px 18px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.cam-log{display:flex;flex-direction:column;gap:4px;font-size:15px}.cam-log div{background:rgba(255,255,255,.12);border-radius:8px;padding:8px 12px}.cam-log div:first-child{background:rgba(76,195,138,.28)}.cam-log .bad,.cam-log .bad:first-child{background:rgba(229,97,90,.3)}
+.cam-tip{font-size:13px;color:rgba(255,255,255,.7);text-align:center}.cam-done{height:52px;font-size:16px}
+body:has(.cam) .toast{display:none}
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("wm_theme2")||"latte"}catch(e){}window.__THEMES=[["latte", "奶茶可可", "#8A6A57", "#F8E0A6", "#FAF6F2"], ["pine", "松墨綠", "#1D3B34", "#F3DC7B", "#F1F4F2"], ["navy", "深海藍", "#22395A", "#F3DC7B", "#F1F4F8"], ["sky", "晴空藍", "#376C8E", "#FBE38E", "#F0F5F9"], ["cocoa", "可可棕", "#47332B", "#F0CE84", "#F6F3F1"], ["berry", "莓果紫", "#4F2C44", "#F4C9CF", "#F7F3F6"], ["ink", "石墨灰", "#2C2E33", "#DCC9A0", "#F3F3F4"]]</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -999,6 +1018,7 @@ const IC = {
   clip: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4.500" width="14" height="17" rx="2"/><path d="M9 2.500h6v4H9zM9 11.500h6M9 15.500h4"/></svg>',
   store: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 9.500 5 4h14l1.500 5.500M4.500 9.500V20h15V9.500M3.500 9.500a2.800 2.800 0 0 0 5.600 0 2.900 2.900 0 0 0 5.800 0 2.800 2.800 0 0 0 5.600 0zM10 20v-5h4v5"/></svg>',
   tag: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.500h8.500l9.500 9.500-8 8L3.500 11.500zM7.500 8h.01"/></svg>',
+  camera: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.500a2 2 0 0 1 2-2h2.500L9 4h6l1.500 2.500H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.500"/></svg>',
   down2: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
   up: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   down: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
@@ -1411,10 +1431,11 @@ ge('pg').classList.add('flush'); document.body.classList.add('is-pos'); ge('tb')
 let posCatOpen = false;
 window.addEventListener('resize', () => { const c = document.getElementById('pos-cats'), b = document.getElementById('cat-all'); if (c && b && !posCatOpen) b.style.display = c.scrollWidth > c.clientWidth + 1 ? '' : 'none'; });
 PF.pos = function() {
-  ge('tb-act').innerHTML = '<div class="sw" id="pos-sw">' + IC.search + '<input id="pos-srch" placeholder="搜尋商品，條碼可直接掃" aria-label="搜尋商品，條碼可直接掃"></div><button class="btn btn-o btn-sm" id="pos-preorder-btn">' + IC.gift + '<span>登記預購</span></button><button class="btn btn-o" id="pos-dense"></button>';
+  ge('tb-act').innerHTML = '<div class="sw" id="pos-sw">' + IC.search + '<input id="pos-srch" placeholder="搜尋商品，條碼可直接掃" aria-label="搜尋商品，條碼可直接掃"></div><button class="btn btn-p touch-only" id="pos-cam" title="用相機掃條碼">' + IC.camera + '<span>掃描</span></button><button class="btn btn-o btn-sm" id="pos-preorder-btn">' + IC.gift + '<span>登記預購</span></button><button class="btn btn-o" id="pos-dense"></button>';
   const dBtn = ge('pos-dense'), dLabel = () => { const d = document.body.classList.contains('dense'), t = d ? '目前緊湊，切換為舒適' : '目前舒適，切換為緊湊'; dBtn.innerHTML = d ? IC.grid2 : IC.grid3; dBtn.title = t; dBtn.setAttribute('aria-label', t); };
   dLabel();
   dBtn.addEventListener('click', () => { const d = document.body.classList.toggle('dense'); localStorage.setItem('wm_dense', d ? '1' : ''); dLabel(); });
+  ge('pos-cam').addEventListener('click', posCamScan);
   ge('pos-preorder-btn').addEventListener('click', () => openPreorderModal(null, () => PF.pos()));
 
   const on = products.filter(isListed), cats = ['全部', ...catList().filter(c => on.some(p => p.cat === c))];
@@ -2725,7 +2746,7 @@ function openProdModal(id) {
         '<div class="fg" style="margin:0"><label>低庫存警示值</label><input class="fi" type="number" id="pf-lo" value="' + (p?.lowStock||5) + '"></div>' +
         '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:400;padding:10px 12px;border:1px solid var(--p3);border-radius:var(--r)"><input type="checkbox" id="pf-live" style="width:16px;height:16px"' + (p?.live ? ' checked' : '') + '> 這是活體商品 <span style="font-size:12px;font-weight:400;color:var(--txt3)">（銷售金額另外計算，不計入營業額與闆娘分帳）</span></label>' +
         '<div class="fg" style="margin:0"><label>上架狀態</label><select class="fs" id="pf-listed"><option value="on"' + (p && p.listed===false ? '' : ' selected') + '>上架中（收銀可販售）</option><option value="off"' + (p && p.listed===false ? ' selected' : '') + '>已下架（收銀不顯示、不可販售）</option></select></div>' +
-        '<div class="fg" style="margin:0"><label>條碼 / SKU</label><div style="display:flex;gap:8px"><input class="fi" id="pf-bc" placeholder="選填，可自己填或用掃碼槍掃入" value="' + (p?.barcode||'') + '" style="flex:1"><button type="button" class="btn btn-o btn-sm" id="pf-bc-rnd" style="flex:none;height:42px" title="產生一組 13 碼數字條碼">隨機產生</button><button type="button" class="btn btn-o btn-sm" id="pf-bc-gen" style="flex:none;height:42px" title="用分類字首加流水號，例如 F0001">依字首編號</button></div><div class="xs mut" id="pf-bc-hint" style="margin-top:5px"></div></div>' +
+        '<div class="fg" style="margin:0"><label>條碼 / SKU</label><div style="display:flex;gap:8px"><input class="fi" id="pf-bc" placeholder="選填，可自己填或用掃碼槍掃入" value="' + (p?.barcode||'') + '" style="flex:1"><button type="button" class="btn btn-o btn-sm touch-only" id="pf-bc-cam" style="flex:none;height:42px" title="用相機掃商品包裝上的條碼">' + IC.camera + '掃描</button><button type="button" class="btn btn-o btn-sm" id="pf-bc-rnd" style="flex:none;height:42px" title="產生一組 13 碼數字條碼">隨機產生</button><button type="button" class="btn btn-o btn-sm" id="pf-bc-gen" style="flex:none;height:42px" title="用分類字首加流水號，例如 F0001">依字首編號</button></div><div class="xs mut" id="pf-bc-hint" style="margin-top:5px"></div></div>' +
         '<div class="fg" style="margin:0"><label>規格說明 <span style="font-size:12px;font-weight:400;color:var(--txt3)">（選填，例：顏色、尺寸、材質…）</span></label><textarea class="fi" id="pf-sp" rows="3" placeholder="例：黑色 / 30cm×20cm / 棉質" style="resize:vertical;line-height:1.6;min-height:72px">' + (p?.spec||'') + '</textarea></div>' +
         '<div class="fg" style="margin:0;padding-top:6px;border-top:1px solid var(--bd)">' +
           '<label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:400"><input type="checkbox" id="pf-var-toggle" style="width:16px;height:16px"' + (editVariants.length?' checked':'') + '> 這個商品有多種規格可選（例如顏色、尺寸），結帳前要讓客人先選規格</label>' +
@@ -2761,6 +2782,7 @@ function openProdModal(id) {
     if (cur && cur !== code && !(await uiConfirm('這個商品已經有條碼 ' + cur + '，要換成新的嗎？\n如果已經貼了標籤，換掉之後舊標籤會掃不到。'))) return;
     ge('pf-bc').value = code; bcHint();
   };
+  ov.querySelector('#pf-bc-cam').addEventListener('click', () => openCamScanner({ title: '掃描商品條碼', onCode: code => { fillBc(code); return 'close'; } }));
   ov.querySelector('#pf-bc-rnd').addEventListener('click', () => {
     const used = new Set(products.map(x => x.barcode).filter(Boolean)); let code;
     do {
@@ -5057,6 +5079,88 @@ function scanCode(code) {
     scanCode(code);
   }, true);
 })();
+
+// ══ 相機掃條碼（手機、平板；電腦不顯示） ══
+// 有內建條碼辨識的瀏覽器（多數 Android）直接用；其他（iPhone、iPad）第一次使用時才載入辨識套件
+const ZX_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js';
+let _zxLoad = null;
+function loadZX() {
+  if (window.ZXing) return Promise.resolve();
+  return _zxLoad || (_zxLoad = new Promise((ok, no) => { const s = document.createElement('script'); s.src = ZX_URL; s.onload = ok; s.onerror = () => { _zxLoad = null; no(new Error('load')); }; document.head.appendChild(s); }));
+}
+const CAM_FMT = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','codabar','itf','qr_code'];
+// opts: { title, keep: 連續掃, onCode(code) → 回傳要顯示的結果 {ok, text} 或 'close' }
+async function openCamScanner(opts) {
+  if (!navigator.mediaDevices?.getUserMedia) { uiAlert('這個網址無法使用相機。\n相機只能在 https 開頭的網址使用，請用正式網址開啟系統。'); return; }
+  const ov = document.createElement('div'); ov.className = 'cam';
+  ov.innerHTML = '<div class="cam-top"><b>' + opts.title + '</b><button class="cam-x" aria-label="關閉相機">' + IC.x + '</button></div>' +
+    '<div class="cam-view"><video playsinline muted autoplay></video><div class="cam-box"><i></i></div><div class="cam-msg">相機啟動中…</div></div>' +
+    '<div class="cam-bot"><div class="cam-log"></div><div class="cam-tip">把條碼放進框內，距離約 10–20 公分，保持穩定</div>' + (opts.keep ? '<button class="btn btn-star cam-done">完成，回到購物車</button>' : '') + '</div>';
+  document.body.appendChild(ov);
+  const video = ov.querySelector('video'), msg = ov.querySelector('.cam-msg'), box = ov.querySelector('.cam-box'), log = ov.querySelector('.cam-log');
+  let stream = null, timer = null, reader = null, dead = false, lastCode = '', lastAt = 0, busy = false;
+  const stop = () => { dead = true; clearInterval(timer); try { reader && reader.reset(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); ov.remove(); document.removeEventListener('visibilitychange', vis); };
+  const vis = () => { if (document.hidden) stop(); }; // 切到別的 App 就關相機，省電也避免一直佔用
+  document.addEventListener('visibilitychange', vis);
+  ov.querySelector('.cam-x').addEventListener('click', stop);
+  ov.querySelector('.cam-done')?.addEventListener('click', stop);
+  const hit = code => {
+    code = String(code || '').trim(); if (!code || dead || busy) return;
+    const now = Date.now(); if (code === lastCode && now - lastAt < 1300) { lastAt = now; return; } // 同一個條碼一直停在鏡頭前不重複加；移開再掃才算下一件
+    lastCode = code; lastAt = now;
+    const r = opts.onCode(code, stop);
+    if (r === 'close') { try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} stop(); return; }
+    if (!r) return;
+    box.classList.remove('ok', 'bad'); void box.offsetWidth; box.classList.add(r.ok ? 'ok' : 'bad');
+    try { navigator.vibrate && navigator.vibrate(r.ok ? 60 : [60, 80, 60]); } catch (e) {}
+    const li = document.createElement('div'); li.className = r.ok ? '' : 'bad'; li.textContent = r.text; log.prepend(li);
+    while (log.children.length > 4) log.lastChild.remove();
+    busy = true; setTimeout(() => { busy = false; }, 700);
+  };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (dead) { stream.getTracks().forEach(t => t.stop()); return; }
+    video.srcObject = stream; await video.play().catch(() => {});
+    const tr = stream.getVideoTracks()[0], cap = tr.getCapabilities ? tr.getCapabilities() : {};
+    if (cap.focusMode && cap.focusMode.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  } catch (e) {
+    if (dead) return;
+    msg.textContent = e.name === 'NotAllowedError' ? '相機權限被拒絕了。請到瀏覽器或系統設定，允許這個網站使用相機，再重新打開。' : e.name === 'NotFoundError' ? '找不到相機。' : '相機無法啟動，可能正被其他 App 使用。';
+    msg.classList.add('err'); return;
+  }
+  let native = null;
+  if ('BarcodeDetector' in window) { try { const ok = await BarcodeDetector.getSupportedFormats(); const f = CAM_FMT.filter(x => ok.includes(x)); if (f.includes('ean_13') && f.includes('code_128')) native = new BarcodeDetector({ formats: f }); } catch (e) {} }
+  if (native) {
+    msg.textContent = '';
+    timer = setInterval(async () => { if (dead || busy || video.readyState < 2) return; try { const r = await native.detect(video); if (r[0]) hit(r[0].rawValue); } catch (e) {} }, 180);
+    return;
+  }
+  try { await loadZX(); } catch (e) { if (!dead) { msg.textContent = '條碼辨識需要網路，第一次使用請先連上網路。'; msg.classList.add('err'); } return; }
+  if (dead) return;
+  const Z = window.ZXing, hints = new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.CODE_93, Z.BarcodeFormat.CODABAR, Z.BarcodeFormat.ITF, Z.BarcodeFormat.QR_CODE]);
+  hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  reader = new Z.MultiFormatReader(); reader.setHints(hints);
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  msg.textContent = '';
+  timer = setInterval(() => {
+    if (dead || busy || video.readyState < 2 || !video.videoWidth) return;
+    // 只辨識畫面中間那一塊，比較快也比較不會誤讀
+    const vw = video.videoWidth, vh = video.videoHeight, w = Math.round(vw * .8), h = Math.round(Math.min(vh * .5, w * .6));
+    cv.width = w; cv.height = h; cx.drawImage(video, (vw - w) / 2, (vh - h) / 2, w, h, 0, 0, w, h);
+    try { const lum = new Z.HTMLCanvasElementLuminanceSource(cv), bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(lum)); hit(reader.decode(bmp).getText()); } catch (e) {} finally { try { reader.reset(); } catch (e) {} }
+  }, 220);
+}
+// 收銀台：連續掃，一件一件加進購物車
+function posCamScan() {
+  openCamScanner({ title: '相機掃描結帳', keep: true, onCode: (code, stop) => {
+    const m = findByBarcode(code);
+    if (m.length === 1 && m[0].variants && m[0].variants.length && isListed(m[0]) && productAvail(m[0]) > 0) { stop(); scanCode(code); return null; } // 要選規格，先收起相機
+    const n0 = cart.reduce((s, x) => s + x.qty, 0); scanCode(code);
+    const ok = cart.reduce((s, x) => s + x.qty, 0) > n0, t = document.querySelector('.toast')?.textContent || '';
+    return { ok, text: ok ? '＋ ' + m[0].name + '　目前共 ' + cart.reduce((s, x) => s + x.qty, 0) + ' 件，' + fm(cart.reduce((s, x) => s + x.price * x.qty, 0)) : t || '查無此條碼：' + code };
+  } });
+}
 
 // ══════════════════════════════════════
 // 進貨：供應商 ＋ 採購單（獨立記錄，不會更動庫存、預購、進貨紀錄與報表）
