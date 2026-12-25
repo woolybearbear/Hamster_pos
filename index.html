@@ -536,6 +536,27 @@ body:has(.cam) .toast{display:none}
 .cn-opt>span{display:flex;flex-direction:column;gap:2px}
 .cn-opt:has(input:checked){border-color:var(--pine);background:var(--line2)}
 @media (max-width:760px){.cnt-start{flex-direction:column;align-items:stretch}.cnt-go{flex-direction:column}.cnt-go .fs{width:100%}}
+/* 店員權限 */
+.perm-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.perm-pg{display:flex;gap:9px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:#fff;transition:border-color .15s,background .15s}
+.perm-pg>span{display:flex;flex-direction:column;line-height:1.35;font-size:14px}
+.perm-pg.on{border-color:var(--pine);background:var(--line2)}
+.perm-pg.lock{cursor:default;opacity:.75}
+.perm-acts{border:1px solid var(--line);border-radius:8px}
+.perm-act{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 14px;font-size:14px}
+.perm-act+.perm-act{border-top:1px solid var(--line2)}
+.perm-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.perm-r .fs{width:220px;height:38px}
+.perm-max{align-items:center;gap:6px;font-size:13px;color:var(--txt2)}.perm-max .fi{width:64px;height:38px;text-align:center}
+@media (max-width:640px){.perm-act{flex-direction:column;align-items:stretch}.perm-r{justify-content:flex-start}.perm-r .fs{width:100%}}
+/* 寄養登記 */
+.brd-kind{display:inline-flex}
+.brd-note{max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brd-late{color:var(--bad);font-weight:600}
+.brd-today{color:var(--warn);font-weight:600}
+.brd-calc{margin-top:16px;padding:12px 14px;border-radius:8px;background:var(--line2);font-size:14px;line-height:1.7}
+.brd-calc:empty{display:none}
+.brd-tot{display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:15px}
 </style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem("wm_theme2")||"latte"}catch(e){}window.__THEMES=[["latte", "奶茶可可", "#8A6A57", "#F8E0A6", "#FAF6F2"], ["pine", "松墨綠", "#1D3B34", "#F3DC7B", "#F1F4F2"], ["navy", "深海藍", "#22395A", "#F3DC7B", "#F1F4F8"], ["sky", "晴空藍", "#376C8E", "#FBE38E", "#F0F5F9"], ["cocoa", "可可棕", "#47332B", "#F0CE84", "#F6F3F1"], ["berry", "莓果紫", "#4F2C44", "#F4C9CF", "#F7F3F6"], ["ink", "石墨灰", "#2C2E33", "#DCC9A0", "#F3F3F4"]]</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
@@ -567,6 +588,7 @@ body:has(.cam) .toast{display:none}
   <nav class="rail" aria-label="主選單">
     <button class="ni on" data-page="pos" title="結帳收銀"><i data-i="till"></i><span>結帳收銀</span></button>
     <button class="ni" data-page="preorder" title="客人預購"><i data-i="gift"></i><span>客人預購</span></button>
+    <button class="ni" data-page="board" title="寄養登記"><i data-i="home"></i><span>寄養登記</span></button>
     <button class="ni" data-page="orders" title="訂單管理"><i data-i="list"></i><span>訂單管理</span></button>
     <button class="ni" data-page="inventory" title="庫存管理"><i data-i="box"></i><span>庫存管理</span></button>
     <button class="ni" data-page="count" title="掃碼盤點"><i data-i="scan"></i><span>掃碼盤點</span></button>
@@ -630,7 +652,7 @@ let fbListeners = []; // 儲存 unsubscribe functions
 let pendingFBWrites = 0; // 尚未完成的雲端寫入次數，用來提醒使用者「同步中先別關頁面」
 
 // ── 上次已同步到雲端的資料快照（用來比對出「真正變動過」的項目，避免整批集合重寫爆用量）──
-let lastSyncedSnapshot = { products: [], members: [], orders: [], employees: [], restockLog: [], preorders: [], closings: [], expenses: [], suppliers: [], purchases: [], stocktakes: [], shopConfig: {}, tierConfig: [] };
+let lastSyncedSnapshot = { products: [], members: [], orders: [], employees: [], restockLog: [], preorders: [], closings: [], expenses: [], suppliers: [], purchases: [], stocktakes: [], boardings: [], shopConfig: {}, tierConfig: [] };
 let syncDebounceTimer = null;
 
 // ── Firestore 集合參照 ──
@@ -741,6 +763,7 @@ async function loadFromFB() {
       suppliers = cfgSnap.docs.filter(d => d.id.startsWith('SUP_')).map(d => ({ id: d.id, ...d.data() }));
       purchases = cfgSnap.docs.filter(d => d.id.startsWith('PO_')).map(d => ({ id: d.id, ...d.data() }));
       stocktakes = cfgSnap.docs.filter(d => d.id.startsWith('CNT_')).map(d => ({ id: d.id, ...d.data() }));
+      boardings = cfgSnap.docs.filter(d => d.id.startsWith('BRD_')).map(d => ({ id: d.id, ...d.data() }));
       // 補齊欄位
       if (!shopConfig.pointsRate)  shopConfig.pointsRate  = 100;
       if (!shopConfig.redeemItems) shopConfig.redeemItems = [];
@@ -750,7 +773,7 @@ async function loadFromFB() {
       // 這批資料本來就來自雲端，標記為「已同步」基準，避免等一下又原封不動寫回去浪費用量
       lastSyncedSnapshot = {
         products: sanitize(products), members: sanitize(members), orders: sanitize(orders),
-        employees: sanitize(employees), restockLog: sanitize(restockLog), preorders: sanitize(preorders), closings: sanitize(closings), expenses: sanitize(expenses), suppliers: sanitize(suppliers), purchases: sanitize(purchases), stocktakes: sanitize(stocktakes),
+        employees: sanitize(employees), restockLog: sanitize(restockLog), preorders: sanitize(preorders), closings: sanitize(closings), expenses: sanitize(expenses), suppliers: sanitize(suppliers), purchases: sanitize(purchases), stocktakes: sanitize(stocktakes), boardings: sanitize(boardings),
         shopConfig: sanitize(shopConfig), tierConfig: sanitize(tierConfig),
       };
       saveToLocal(); // 同步到 localStorage 備援
@@ -759,7 +782,7 @@ async function loadFromFB() {
       return true;
     } else {
       // Firestore 是空的 → 全新開始（不自動上傳本機舊資料，避免污染雲端）
-      lastSyncedSnapshot = { products: [], members: [], orders: [], employees: [], restockLog: [], preorders: [], closings: [], expenses: [], suppliers: [], purchases: [], stocktakes: [], shopConfig: sanitize(shopConfig), tierConfig: sanitize(tierConfig) };
+      lastSyncedSnapshot = { products: [], members: [], orders: [], employees: [], restockLog: [], preorders: [], closings: [], expenses: [], suppliers: [], purchases: [], stocktakes: [], boardings: [], shopConfig: sanitize(shopConfig), tierConfig: sanitize(tierConfig) };
       showSyncStatus('✅ 全新開始');
       fbReady = true;
       return false;
@@ -783,7 +806,7 @@ async function pushAllToFB() {
     saveCollectionToFB('preorders', preorders),
     saveCollectionToFB('closings', closings),
     saveCollectionToFB('expenses', expenses),
-    saveCollectionToFB('config', [...suppliers, ...purchases, ...stocktakes]),
+    saveCollectionToFB('config', [...suppliers, ...purchases, ...stocktakes, ...boardings]),
     saveDocToFB('config', 'shopConfig', shopConfig),
     saveDocToFB('config', 'tierConfig', { tiers: tierConfig }),
   ]);
@@ -804,11 +827,11 @@ function diffChanged(colName, arr, idField = 'id') {
 async function syncChangedToFB() {
   if (!db) return;
   try {
-    const colData = { products, members, orders, employees, restockLog, preorders, closings, expenses, suppliers, purchases, stocktakes };
+    const colData = { products, members, orders, employees, restockLog, preorders, closings, expenses, suppliers, purchases, stocktakes, boardings };
     const jobs = [];
     Object.keys(colData).forEach(colName => {
       const changed = diffChanged(colName, colData[colName]);
-      if (changed.length) jobs.push(saveCollectionToFB(['suppliers','purchases','stocktakes'].includes(colName) ? 'config' : colName, changed));
+      if (changed.length) jobs.push(saveCollectionToFB(['suppliers','purchases','stocktakes','boardings'].includes(colName) ? 'config' : colName, changed));
     });
     if (JSON.stringify(sanitize(shopConfig)) !== JSON.stringify(lastSyncedSnapshot.shopConfig)) {
       jobs.push(saveDocToFB('config', 'shopConfig', shopConfig));
@@ -821,7 +844,7 @@ async function syncChangedToFB() {
     // 寫入成功後，把這次的內容標記為「已同步」基準
     lastSyncedSnapshot = {
       products: sanitize(products), members: sanitize(members), orders: sanitize(orders),
-      employees: sanitize(employees), restockLog: sanitize(restockLog), preorders: sanitize(preorders), closings: sanitize(closings), expenses: sanitize(expenses), suppliers: sanitize(suppliers), purchases: sanitize(purchases), stocktakes: sanitize(stocktakes),
+      employees: sanitize(employees), restockLog: sanitize(restockLog), preorders: sanitize(preorders), closings: sanitize(closings), expenses: sanitize(expenses), suppliers: sanitize(suppliers), purchases: sanitize(purchases), stocktakes: sanitize(stocktakes), boardings: sanitize(boardings),
       shopConfig: sanitize(shopConfig), tierConfig: sanitize(tierConfig),
     };
   } catch(e) { console.warn('syncChangedToFB error:', e); throw e; }
@@ -902,8 +925,8 @@ function startRealtimeSync() {
       lastSyncedSnapshot[name] = sanitize(data);
       return [...data.filter(x => !ids.has(x.id)), ...dirty];
     };
-    suppliers = take('SUP_', 'suppliers', suppliers); purchases = take('PO_', 'purchases', purchases); stocktakes = take('CNT_', 'stocktakes', stocktakes);
-    if (['suppliers','purchase','count'].includes(window.curPage)) rerenderCurrent();
+    suppliers = take('SUP_', 'suppliers', suppliers); purchases = take('PO_', 'purchases', purchases); stocktakes = take('CNT_', 'stocktakes', stocktakes); boardings = take('BRD_', 'boardings', boardings);
+    if (['suppliers','purchase','count','board'].includes(window.curPage)) rerenderCurrent();
     saveToLocal();
   });
 }
@@ -972,7 +995,7 @@ function getRolePin() { return localStorage.getItem(ROLE_PIN_KEY) || '5678'; }
 function currentRole() { return sessionStorage.getItem('wm_role') || null; }
 function isStaffMode() { return currentRole() === 'staff'; }
 // 店員模式下唯一開放的頁面：其餘（報表、闆娘分帳、員工管理、賣貨便月結、資料管理、管理設定）一律視為闆娘專用
-const STAFF_ALLOWED_PAGES = ['pos', 'inventory', 'orders', 'members', 'preorder', 'closing'];
+
 
 (function initRoleGate() {
   const gate = document.getElementById('role-gate');
@@ -1019,7 +1042,7 @@ function applyRolePermissions() {
   const staff = isStaffMode();
   const ROLE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/></svg>';
   document.querySelectorAll('.ni[data-page], .bn-item[data-page]').forEach(btn => {
-    btn.style.display = staff && !STAFF_ALLOWED_PAGES.includes(btn.dataset.page) ? 'none' : '';
+    btn.style.display = staff && !staffPages().includes(btn.dataset.page) ? 'none' : '';
   });
   document.querySelectorAll('.own-only').forEach(e => { e.style.display = staff ? 'none' : ''; });
   document.getElementById('role-badge').innerHTML = ROLE_ICON + '<span>' + (staff ? '店員' : '闆娘') + '</span>';
@@ -1033,8 +1056,8 @@ document.getElementById('role-badge').addEventListener('click', switchRole);
 
 // ── 若店員模式下試圖切換到闆娘專用頁面（例如舊書籤、殘留的按鈕事件），一律擋下並導回收銀台 ──
 function guardPageAccess(page) {
-  if (isStaffMode() && !STAFF_ALLOWED_PAGES.includes(page)) {
-    showToast('⛔ 此功能僅限闆娘使用');
+  if (isStaffMode() && !staffPages().includes(page)) {
+    showToast('⛔ 這個功能沒有開放給店員');
     return false;
   }
   return true;
@@ -1042,6 +1065,7 @@ function guardPageAccess(page) {
 
 // ══ ICONS ══
 const IC = {
+  home: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>',
   scan: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>',
   edit: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   key: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8 20 3M16 7l3 3"/></svg>',
@@ -1426,17 +1450,18 @@ function updateDeviceBadge() { const w = window.innerWidth; ge('device-badge').t
 updateDeviceBadge();
 window.addEventListener('resize', updateDeviceBadge);
 
-const PAGE_TITLES = {pos:'結帳收銀',inventory:'庫存管理',orders:'訂單管理',preorder:'客人預購',closing:'日結關班',reports:'營運總覽',opreport:'營運報表',expenses:'支出記帳',split:'闆娘分帳',members:'會員管理',settings:'管理設定',employees:'員工管理',sellship:'賣貨便月結',datamanage:'資料管理',purchase:'採購進貨',suppliers:'供應商',promo:'優惠活動',count:'掃碼盤點'};
+const PAGE_TITLES = {pos:'結帳收銀',inventory:'庫存管理',orders:'訂單管理',preorder:'客人預購',closing:'日結關班',reports:'營運總覽',opreport:'營運報表',expenses:'支出記帳',split:'闆娘分帳',members:'會員管理',settings:'管理設定',employees:'員工管理',sellship:'賣貨便月結',datamanage:'資料管理',purchase:'採購進貨',suppliers:'供應商',promo:'優惠活動',count:'掃碼盤點',board:'寄養登記'};
 const PAGE_GROUPS = { stock: { t:'庫存', p:['inventory','count'] }, buy: { t:'進貨', p:['purchase','suppliers'] }, biz: { t:'營運', p:['reports','opreport','promo','split','expenses','sellship'] }, sys: { t:'管理', p:['settings','employees','datamanage'] } };
 const PF = {};
 window.curPage = 'pos';
 function navigateTo(page) {
+  if (currentRole()) applyRolePermissions();
   if (!guardPageAccess(page)) page = 'pos';
   if (page !== window.curPage) ge('pg').scrollTop = 0;
   window.curPage = page;
   const g = Object.values(PAGE_GROUPS).find(x => x.p.includes(page));
   ge('pg-title').textContent = g ? g.t : PAGE_TITLES[page] || page;
-  const gv = g ? g.p.filter(p => !isStaffMode() || STAFF_ALLOWED_PAGES.includes(p)) : []; // 員工看不到的頁面，分頁也不顯示
+  const gv = g ? g.p.filter(p => !isStaffMode() || staffPages().includes(p)) : []; // 員工看不到的頁面，分頁也不顯示
   ge('subtabs').className = gv.length > 1 ? 'show' : '';
   ge('subtabs').innerHTML = gv.length > 1 ? gv.map(p => '<button class="ni" data-page="' + p + '">' + PAGE_TITLES[p] + '</button>').join('') : '';
   ge('tb').classList.toggle('wide', ['pos','inventory','closing'].includes(page));
@@ -1470,7 +1495,7 @@ function rerenderCurrent() {
 }
 document.addEventListener('click', e => { const b = e.target.closest('.ni[data-page],.bn-item[data-page]'); if (b) navigateTo(b.dataset.page); });
 ge('bn-more').addEventListener('click', () => {
-  ge('more-g').innerHTML = ['preorder','closing',...PAGE_GROUPS.buy.p,...PAGE_GROUPS.biz.p,...PAGE_GROUPS.sys.p].filter(p => !isStaffMode() || STAFF_ALLOWED_PAGES.includes(p)).map(p => '<button class="ni' + (p === window.curPage ? ' on' : '') + '" data-page="' + p + '">' + PAGE_TITLES[p] + '</button>').join('');
+  ge('more-g').innerHTML = ['preorder','board','closing',...PAGE_GROUPS.buy.p,...PAGE_GROUPS.biz.p,...PAGE_GROUPS.sys.p].filter(p => !isStaffMode() || staffPages().includes(p)).map(p => '<button class="ni' + (p === window.curPage ? ' on' : '') + '" data-page="' + p + '">' + PAGE_TITLES[p] + '</button>').join('');
   ge('more-sheet').classList.add('show');
 });
 ge('more-sheet').addEventListener('click', e => { if (e.target === ge('more-sheet')) ge('more-sheet').classList.remove('show'); });
@@ -2109,7 +2134,8 @@ function openCheckoutModal() {
   updateChange();
 
   // Confirm
-  ov.querySelector('#ck-confirm').addEventListener('click', () => {
+  ov.querySelector('#ck-confirm').addEventListener('click', async () => {
+    if (!(await discPermOk())) return;
     const note    = (ov.querySelector('#ck-note')?.value || '').trim();
     const cashPaid = payMethod==='現金' ? (+(ov.querySelector('#ck-cash-paid')?.value)||0) : 0;
     close();
@@ -2139,6 +2165,7 @@ async function doCheckout(orderNote, cashPaid) {
     status: '完成', payment: payMethod
   };
   orders.unshift(order);
+  if (brdPaid(order)) saveToLocal();
   cart.forEach(c => {
     const p=products.find(x=>x.id===c.id); if(!p) return;
     if (c.variantId) {
@@ -2492,6 +2519,7 @@ function renderInvTable() {
   }));
   tb.querySelectorAll('.inv-edit').forEach(b => b.addEventListener('click', () => openProdModal(b.dataset.id)));
   tb.querySelectorAll('.inv-del').forEach(b => b.addEventListener('click', async () => {
+    if (!(await permOk('prodDel'))) return;
     if (!(await uiConfirm('確定刪除此商品？'))) return;
     const delId = b.dataset.id;
     products = products.filter(p => p.id !== delId);
@@ -2509,6 +2537,7 @@ function renderInvTable() {
 }
 
 function openRefundModal({ title, desc, maxQty, unitPrice, onConfirm }) {
+  if (permMode('refund') === 'deny') { uiAlert('店員不能辦理退款，請闆娘操作。'); return; }
   const showQty = maxQty && maxQty > 1;
   const ov = document.createElement('div'); ov.className = 'ovm';
   ov.innerHTML =
@@ -2545,7 +2574,7 @@ function openRefundModal({ title, desc, maxQty, unitPrice, onConfirm }) {
             '</div>' +
           '</label>' +
           '<div id="rf-warn" style="margin-top:10px;font-size:13px;color:var(--warn);background:var(--warn-bg);border:1px solid var(--warn-bd);border-radius:5px;padding:8px 12px">退款後將自動還原庫存，此操作無法復原，請確認後再送出。</div>' +
-          (isStaffMode() ?
+          (permMode('refund') === 'pin' ?
             '<div style="margin-top:10px;padding:10px 12px;background:var(--cr-lt);border-radius:var(--r)">' +
               '<label style="font-size:13px;font-weight:400;color:var(--cr2);display:block;margin-bottom:6px">退款需要闆娘授權碼</label>' +
               '<input type="password" id="rf-owner-pin" class="fi" placeholder="請闆娘輸入授權碼" inputmode="numeric" style="text-align:center;letter-spacing:4px">' +
@@ -2600,7 +2629,7 @@ function openRefundModal({ title, desc, maxQty, unitPrice, onConfirm }) {
   });
 
   ge('rf-confirm').addEventListener('click', () => {
-    if (isStaffMode()) {
+    if (permMode('refund') === 'pin') {
       const pinEl = ge('rf-owner-pin');
       if (!pinEl || pinEl.value.trim() !== getRolePin()) {
         ge('rf-owner-pin-err').textContent = '授權碼錯誤，請闆娘輸入';
@@ -2845,8 +2874,8 @@ function openProdModal(id) {
     fillBc(code);
   });
 
-  // 店員模式：售價/成本屬於「商品定價修改」，只有闆娘能改
-  if (isStaffMode()) {
+  // 店員模式：售價/成本屬於「商品定價修改」，看店員權限設定
+  if (permMode('price') !== 'allow') {
     ['pf-pr', 'pf-co'].forEach(id => {
       const el = ov.querySelector('#' + id);
       if (el) { el.disabled = true; el.style.background = 'var(--p2)'; el.style.cursor = 'not-allowed'; el.title = '僅限闆娘修改'; }
@@ -2867,8 +2896,8 @@ function openProdModal(id) {
     varList.innerHTML = editVariants.map((v,i) =>
       '<div class="var-row" data-vi="'+i+'">' +
         '<input class="fi var-nm" data-vi="'+i+'" placeholder="規格名稱，例：紅色 / M 號" value="'+(v.name||'')+'" style="flex:2">' +
-        '<input class="fi var-pr" data-vi="'+i+'" type="number" min="0" placeholder="售價" title="空白＝同商品售價" value="'+(v.price>0?v.price:'')+'"'+(isStaffMode()?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
-        '<input class="fi var-co" data-vi="'+i+'" type="number" min="0" placeholder="成本" title="空白＝同商品成本" value="'+(v.cost>0?v.cost:'')+'"'+(isStaffMode()?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
+        '<input class="fi var-pr" data-vi="'+i+'" type="number" min="0" placeholder="售價" title="空白＝同商品售價" value="'+(v.price>0?v.price:'')+'"'+(permMode('price')!=='allow'?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
+        '<input class="fi var-co" data-vi="'+i+'" type="number" min="0" placeholder="成本" title="空白＝同商品成本" value="'+(v.cost>0?v.cost:'')+'"'+(permMode('price')!=='allow'?' disabled title="僅限闆娘修改"':'')+' style="flex:1.2;min-width:0">' +
         '<input class="fi var-st" data-vi="'+i+'" type="number" placeholder="庫存" value="'+(v.stock??0)+'" style="flex:1;min-width:0">' +
         '<button type="button" class="btn-g var-del" data-vi="'+i+'" style="flex:none;color:var(--bad)" aria-label="刪除這個規格">' + IC.x + '</button>' +
         '<div class="var-bcr"><input class="fi var-bc" data-vi="'+i+'" placeholder="這個規格的條碼（選填）" aria-label="規格條碼" value="'+String(v.barcode||'').replace(/"/g,'&quot;')+'">' +
@@ -3125,6 +3154,7 @@ PF.orders = function() {
   }));
   ge('pg').querySelectorAll('.ord-del').forEach(b => b.addEventListener('click', async e => {
     e.stopPropagation();
+    if (!(await permOk('ordDel'))) return;
     if (!(await uiConfirm('確定刪除此筆訂單？'))) return;
     const delId = b.dataset.oid;
     if (selOrder?.id===delId) selOrder=null;
@@ -4147,6 +4177,7 @@ function renderMbrTable() {
   tb.querySelectorAll('.mbr-edit').forEach(b => b.addEventListener('click', () => openMbrModal(b.dataset.id)));
   tb.querySelectorAll('.mbr-pos').forEach(b => b.addEventListener('click', () => loadMemberToCart(b.dataset.id)));
   tb.querySelectorAll('.mbr-del').forEach(b => b.addEventListener('click', async () => {
+    if (!(await permOk('memDel'))) return;
     if (!(await uiConfirm('確定刪除此會員？'))) return;
     const delId = b.dataset.id;
     members = members.filter(m => m.id!==delId);
@@ -4297,7 +4328,7 @@ PF.settings = function() {
     ['set-own','闆娘名稱', '改名後，商品、訂單、員工與進貨紀錄裡的舊名稱會一起更新', '<div class="g2">' + fld('owner1-inp','<span class="ot-w">闆娘 1</span>',shopConfig.owners[0]) + fld('owner2-inp','<span class="ot-m">闆娘 2</span>',shopConfig.owners[1]) + '</div><button class="btn btn-p" id="owners-save" style="margin-top:16px">儲存名稱</button>'],
     ['set-cat','條碼字首', '為每個分類設定英文字首，編輯商品時按「自動產生」就會用字首加流水號組成條碼', '<div id="cat-prefix-list" style="max-width:420px;margin-bottom:16px"></div><button class="btn btn-p" id="cat-prefix-save">儲存字首設定</button>'],
     ['set-sec','開機授權碼', '開啟系統時輸入，修改後下次開啟生效；只套用在這台裝置', pinBlock('auth','授權碼')],
-    ['set-pin','闆娘授權碼', '選擇「闆娘模式」與店員申請退款時輸入，和開機授權碼分開；只套用在這台裝置', pinBlock('role','闆娘授權碼')],
+    ['set-pin','闆娘授權碼', '選擇「闆娘模式」，以及店員做需要授權的事情時輸入，和開機授權碼分開；只套用在這台裝置', pinBlock('role','闆娘授權碼')],
   ];
   ge('pg').innerHTML = '<div class="set"><nav class="set-nav" aria-label="設定項目">' + secs.map(s => '<button class="catb" data-go="' + s[0] + '">' + s[1] + '</button>').join('') + '</nav><div>' + secs.map(s => pane(s[1], s[2], s[3], '', s[0])).join('') + '</div></div>';
   ge('pg').querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => ge(b.dataset.go).scrollIntoView({ behavior:'smooth', block:'start' })));
@@ -4891,7 +4922,7 @@ PF.datamanage = function() {
       }
       if (statusEl) statusEl.textContent = '✅ 雲端已清除 ' + total + ' 筆資料！刷新頁面生效';
       // Reset local state too
-      products = []; members = []; orders = []; employees = []; restockLog = []; preorders = []; closings = []; expenses = []; suppliers = []; purchases = []; stocktakes = [];
+      products = []; members = []; orders = []; employees = []; restockLog = []; preorders = []; closings = []; expenses = []; suppliers = []; purchases = []; stocktakes = []; boardings = [];
       saveToLocal();
       showToast('✅ Firebase 雲端已清除！');
     } catch(e) {
@@ -4922,8 +4953,8 @@ PF.employees = function() {
 
   ge('pg').innerHTML =
     '<div id="emp-wrap">' + bulkBar('人') + '<div class="card"><div class="tw"><table><thead><tr><th class="cb-th"><input type="checkbox" class="hdr-cb" aria-label="全選"></th><th>姓名</th><th>職位</th><th>狀態</th><th class="hide-mob">編號</th><th></th></tr></thead><tbody id="emp-tbody"></tbody></table></div></div></div>' +
-    pane('角色權限', '開啟系統時選擇的身份，決定可以使用哪些功能', '<div class="g2" style="gap:28px">' + [['闆娘',['所有功能存取','商品定價修改','退款授權','員工管理','報表匯出','分帳查看']],['店員',['銷售結帳','庫存查詢','訂單處理','會員查詢','客人預購','日結關班']]].map(([r,ps]) =>
-      '<div><div style="font-weight:600;margin-bottom:6px">' + r + '</div>' + ps.map(p => '<div style="display:flex;align-items:center;gap:9px;padding:5px 0;color:var(--txt2)"><span style="color:var(--acc);display:flex">' + IC.check + '</span>' + p + '</div>').join('') + '</div>').join('') + '</div>');
+    (isStaffMode() ? '' : pane('店員權限', '決定店員能用哪些功能；闆娘模式不受影響', '<div id="perm-box"></div>', '', 'set-perm'));
+  renderPermBox();
 
   renderEmpTable();
 };
@@ -5869,6 +5900,273 @@ function cntExport(list) {
   const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [16, 16, 26, 9, 9, 8, 8, 10, 9, 24].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '盤點紀錄'); XLSX.writeFile(wb, '熊星研所_盤點紀錄_匯出於' + today() + '.xlsx');
 }
+// ══════════════════════════════════════
+// 店員權限：闆娘在「管理設定 → 店員權限」勾選店員能用哪些頁面、哪些動作要闆娘授權碼
+// 設定存在 shopConfig.staffPerm（會同步到雲端），預設值＝原本的做法
+// ══════════════════════════════════════
+const PERM_DEF_PAGES = ['pos', 'inventory', 'orders', 'members', 'preorder', 'board', 'closing'];
+const PERM_OWNER_ONLY = ['settings', 'datamanage'];            // 這兩頁固定只有闆娘能進（權限設定、清除資料都在裡面）
+const PERM_ACTS = {
+  refund:  { t: '退款（整筆退貨、單項退款）', def: 'pin',   modes: ['allow', 'pin', 'deny'] },
+  ordDel:  { t: '刪除訂單',                   def: 'allow', modes: ['allow', 'pin', 'deny'] },
+  prodDel: { t: '刪除商品',                   def: 'allow', modes: ['allow', 'pin', 'deny'] },
+  memDel:  { t: '刪除會員',                   def: 'allow', modes: ['allow', 'pin', 'deny'] },
+  price:   { t: '修改商品售價和成本',          def: 'deny',  modes: ['allow', 'deny'] },
+  disc:    { t: '結帳時手動打折',              def: 'allow', modes: ['allow', 'limit', 'pin', 'deny'] }
+};
+const PERM_MODE_T = { allow: '可以直接做', limit: '超過上限要闆娘授權碼', pin: '每次都要闆娘授權碼', deny: '不行，只有闆娘能做' };
+function staffPerm() { let s = null; try { s = shopConfig.staffPerm; } catch (e) {} return s || {}; }
+function staffPages() { const p = staffPerm().pages; return (Array.isArray(p) ? p : PERM_DEF_PAGES).filter(x => !PERM_OWNER_ONLY.includes(x)).concat('pos').filter((x, i, a) => a.indexOf(x) === i); }
+function permMode(act) { if (!isStaffMode()) return 'allow'; const m = (staffPerm().acts || {})[act]; return PERM_ACTS[act].modes.includes(m) ? m : PERM_ACTS[act].def; }
+const permDiscMax = () => { const v = +staffPerm().discMax; return v >= 0 && v <= 100 && staffPerm().discMax !== '' && staffPerm().discMax != null ? v : 10; };
+// 跳出視窗請闆娘輸入授權碼；回傳 true＝授權通過
+function askOwnerPin(why) {
+  return new Promise(res => {
+    const ov = openSheet(mHead('需要闆娘授權') + '<div class="mbd"><div style="margin-bottom:14px;line-height:1.6">' + escH(why) + '</div>' +
+      '<input type="password" class="fi" id="op-pin" placeholder="請闆娘輸入授權碼" inputmode="numeric" autocomplete="off" aria-label="闆娘授權碼" style="text-align:center;letter-spacing:4px">' +
+      '<div class="sm" id="op-err" style="color:var(--bad);min-height:20px;margin-top:6px"></div></div>' +
+      '<div class="mft"><button class="btn btn-o x">取消</button><button class="btn btn-p" id="op-ok">授權</button></div>', 400);
+    ov.style.zIndex = 420;
+    let done = false;
+    const close = closeable(ov, '.x');
+    const mo = new MutationObserver(() => { if (!ov.isConnected) { mo.disconnect(); if (!done) { done = true; res(false); } } });  // 按取消、Esc 或點背景關掉都算不授權
+    mo.observe(document.body, { childList: true });
+    const inp = ov.querySelector('#op-pin');
+    const go = () => {
+      if (inp.value.trim() === getRolePin()) { done = true; mo.disconnect(); close(); res(true); }
+      else { ov.querySelector('#op-err').textContent = '授權碼錯誤'; inp.value = ''; inp.focus(); }
+    };
+    ov.querySelector('#op-ok').addEventListener('click', go);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    setTimeout(() => inp.focus(), 50);
+  });
+}
+// 執行動作前檢查；回傳 true＝可以繼續
+async function permOk(act) {
+  const m = permMode(act), t = PERM_ACTS[act].t.replace(/（.*）/, '');
+  if (m === 'allow') return true;
+  if (m === 'deny') { await uiAlert('店員不能' + t + '，請闆娘操作。'); return false; }
+  return askOwnerPin('店員要' + t + '，需要闆娘輸入授權碼。');
+}
+// 結帳前檢查手動折扣（會員等級的自動折扣、優惠活動都不算手動）
+async function discPermOk() {
+  const m = permMode('disc'); if (m === 'allow') return true;
+  const C = cartCalc(); if (C.promo || !C.sub) return true;
+  const tier = cartMember ? (getTierById(cartMember.tier).discPct || 0) : 0;
+  const manual = Math.max(0, C.dAmt - Math.round(C.sub * tier / 100)) + C.fix;
+  if (manual <= 0) return true;
+  if (m === 'deny') { await uiAlert('店員不能手動打折，請把折扣改回 0，或請闆娘結帳。'); return false; }
+  const pct = manual / C.sub * 100;
+  if (m === 'limit' && pct <= permDiscMax() + 1e-9) return true;
+  return askOwnerPin('這筆手動折扣 ' + fm(manual) + '（約 ' + (Math.round(pct * 10) / 10) + '%）' + (m === 'limit' ? '，超過店員上限 ' + permDiscMax() + '%' : '') + '，需要闆娘輸入授權碼。');
+}
+// 管理設定裡的「店員權限」區塊
+function renderPermBox() {
+  const box = ge('perm-box'); if (!box) return;
+  const sp = staffPerm(), pages = staffPages(), acts = sp.acts || {};
+  const all = Object.keys(PAGE_TITLES).filter(p => p !== 'pos');
+  const grp = Object.values(PAGE_GROUPS);
+  const order = ['inventory', 'count', 'orders', 'members', 'preorder', 'board', 'closing', 'promo', 'purchase', 'suppliers', 'reports', 'opreport', 'split', 'expenses', 'sellship', 'employees', 'settings', 'datamanage'];
+  const list = order.filter(p => all.includes(p)).concat(all.filter(p => !order.includes(p)));
+  const nm = p => { const g = grp.find(x => x.p.includes(p)); return PAGE_TITLES[p] + (g && g.t !== PAGE_TITLES[p] ? '<span class="xs mut">' + g.t + '</span>' : ''); };
+  box.innerHTML =
+    '<div class="lbl">店員可以進的頁面</div><div class="perm-pages"><label class="perm-pg on lock"><input type="checkbox" checked disabled><span>收銀台<span class="xs mut">一定開放</span></span></label>' +
+      list.map(p => { const own = PERM_OWNER_ONLY.includes(p), on = !own && pages.includes(p); return '<label class="perm-pg' + (on ? ' on' : '') + (own ? ' lock' : '') + '"><input type="checkbox" data-pg="' + p + '"' + (on ? ' checked' : '') + (own ? ' disabled' : '') + '><span>' + nm(p) + (own ? '<span class="xs mut">只有闆娘</span>' : '') + '</span></label>'; }).join('') + '</div>' +
+    '<div class="lbl" style="margin-top:22px">店員做這些事的時候</div><div class="perm-acts">' +
+      Object.entries(PERM_ACTS).map(([k, a]) => { const m = PERM_ACTS[k].modes.includes(acts[k]) ? acts[k] : a.def; return '<div class="perm-act"><span>' + a.t + '</span><div class="perm-r"><select class="fs" data-act="' + k + '" aria-label="' + a.t + '">' + a.modes.map(x => '<option value="' + x + '"' + (x === m ? ' selected' : '') + '>' + PERM_MODE_T[x] + '</option>').join('') + '</select>' +
+        (k === 'disc' ? '<span class="perm-max" style="display:' + (m === 'limit' ? 'flex' : 'none') + '">上限 <input type="number" class="fi" id="perm-dmax" min="0" max="100" value="' + permDiscMax() + '" aria-label="折扣上限百分比"> %</span>' : '') + '</div></div>'; }).join('') + '</div>' +
+    '<div class="xs mut" style="margin-top:14px;line-height:1.7">改完立即生效，會同步到每台裝置。會員等級的自動折扣和優惠活動不算手動打折。手動打折的上限用「折掉的金額 ÷ 小計」計算，例如上限 10% 等於最多打 9 折。</div>';
+  const save = msg => {
+    const pg = [...box.querySelectorAll('[data-pg]:checked')].map(x => x.dataset.pg);
+    const a = {}; box.querySelectorAll('[data-act]').forEach(s => a[s.dataset.act] = s.value);
+    const dm = box.querySelector('#perm-dmax');
+    shopConfig.staffPerm = { pages: pg, acts: a, discMax: dm ? Math.min(100, Math.max(0, +dm.value || 0)) : 10 };
+    saveToLocal(); showToast('✅ ' + (msg || '店員權限已更新'));
+  };
+  box.addEventListener('change', e => {
+    const c = e.target;
+    if (c.dataset.pg) c.closest('.perm-pg').classList.toggle('on', c.checked);
+    if (c.dataset.act === 'disc') box.querySelector('.perm-max').style.display = c.value === 'limit' ? 'flex' : 'none';
+    save();
+  });
+}
+// ══════════════════════════════════════
+// 寄養登記：購鼠寄放（買鼠後前幾天免費，之後每天計費）與一般寄養
+// 紀錄存在雲端 config 集合（BRD_ 開頭）；接回時把寄養費放進收銀台結帳，結帳完成自動標記已接回
+// ══════════════════════════════════════
+let boardings = [];   // [{id, kind:'buy'|'own', pet, memberId, name, phone, start, plan, rate, free, note, orderRef, status:'in'|'out', out, fee, payOrder}]
+let brdTab = 'in';
+const BRD_KIND = { buy: '購鼠寄放', own: '一般寄養' };
+const brdRate = () => shopConfig.brdRate > 0 ? shopConfig.brdRate : 70;
+const brdFreeDef = () => shopConfig.brdFree >= 0 && shopConfig.brdFree !== '' && shopConfig.brdFree != null ? +shopConfig.brdFree : 3;
+const brdDays = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5);
+const brdAdd = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+// 計費：購鼠寄放＝購買日起過了 free 天之後，每天收 rate；一般寄養＝住幾晚收幾天（當天接回算 1 天）
+function brdFee(r, until) {
+  until = until || today();
+  const passed = Math.max(0, brdDays(r.start, until));
+  const free = r.kind === 'buy' ? (r.free ?? brdFreeDef()) : 0;
+  const days = r.kind === 'buy' ? Math.max(0, passed - free) : Math.max(1, passed);
+  return { passed, free, days, fee: days * (r.rate || 0), freeEnd: r.kind === 'buy' ? brdAdd(r.start, free) : '', chargeFrom: r.kind === 'buy' ? brdAdd(r.start, free + 1) : r.start };
+}
+function brdStatusText(r, until) {
+  const F = brdFee(r, until);
+  if (r.kind === 'buy' && F.days === 0) return '免費寄放到 ' + dSlash(F.freeEnd) + '<div class="xs mut">' + dSlash(F.chargeFrom) + ' 起每天 ' + fm(r.rate) + '</div>';
+  return '已計 ' + F.days + ' 天　<b class="tn">' + fm(F.fee) + '</b><div class="xs mut">' + (r.kind === 'buy' ? dSlash(F.chargeFrom) + ' 起算，' : '') + '每天 ' + fm(r.rate) + '</div>';
+}
+// 結帳完成：訂單裡有寄養費的，標記為已接回
+function brdPaid(order) {
+  let n = 0;
+  (order.items || []).forEach(it => { const r = it.pid && boardings.find(b => b.id === it.pid); if (r && r.status === 'in') { r.status = 'out'; r.out = r.pendOut || today(); r.fee = it.price * it.qty; r.payOrder = order.id; delete r.pendOut; n++; } });
+  return n;
+}
+PF.board = function() {
+  ge('tb-act').innerHTML = (isStaffMode() ? '' : '<button class="btn btn-o" id="brd-set">費用設定</button>') + '<button class="btn btn-p" id="brd-add">' + IC.plus + '新增寄養</button>';
+  ge('brd-add').addEventListener('click', () => openBoardModal(null));
+  ge('brd-set')?.addEventListener('click', openBoardSettings);
+  const RG = rg('brd', 'all'), t = today();
+  const hit = r => RG.hit(r.pet, r.name, r.phone, r.note, BRD_KIND[r.kind]);
+  const inRange = r => r.status === 'in' || RG.has(r.out || r.start) || RG.has(r.start);
+  const pool = boardings.filter(r => hit(r) && inRange(r));
+  const T = { in: ['寄養中', r => r.status === 'in'], out: ['已接回', r => r.status === 'out'], all: ['全部', () => true] };
+  const list = pool.filter(T[brdTab][1]).sort((a, b) => a.status === b.status ? (a.status === 'in' ? (a.plan || '9999').localeCompare(b.plan || '9999') || a.start.localeCompare(b.start) : (b.out || '').localeCompare(a.out || '')) : a.status === 'in' ? -1 : 1);
+  const live = boardings.filter(r => r.status === 'in');
+  const due = live.filter(r => r.plan && r.plan <= t);
+  const income = boardings.filter(r => r.status === 'out' && RG.has(r.out)).reduce((s, r) => s + (r.fee || 0), 0);
+  ge('pg').innerHTML =
+    '<div class="figs">' + fig('寄養中', live.length + ' 隻', live.filter(r => r.kind === 'buy').length + ' 隻購鼠寄放') + fig('今天該接回', due.length + ' 隻', due.length ? '含已過預計日' : '目前沒有') + fig('寄養費累計', fm(live.reduce((s, r) => s + brdFee(r).fee, 0)), '寄養中的還沒收') + fig('已收寄養費', fm(income), RG.label) + '</div>' +
+    rangeBar('brd', 'all', '搜尋寵物、飼主、電話或備註') +
+    '<div class="bar-row"><div class="seg">' + Object.entries(T).map(([k, [tt, f]]) => '<button data-bt="' + k + '" class="' + (brdTab === k ? 'on' : '') + '">' + tt + ' ' + pool.filter(f).length + '</button>').join('') + '</div><span class="sm mut">購鼠寄放：購買後 ' + brdFreeDef() + ' 天內免費，之後每天 ' + fm(brdRate()) + '</span></div>' +
+    '<div class="card"><div class="tw"><table class="stk"><thead><tr><th>寵物</th><th>飼主</th><th>寄養期間</th><th>費用</th><th class="r">操作</th></tr></thead><tbody>' +
+    (list.length ? list.map(r => {
+      const late = r.status === 'in' && r.plan && r.plan < t, today_ = r.status === 'in' && r.plan === t;
+      return '<tr><td class="full"><span style="font-weight:600">' + escH(r.pet || '（未填寫）') + '</span> <span class="bdg ' + (r.kind === 'buy' ? 'ba' : 'bi') + '">' + BRD_KIND[r.kind] + '</span>' + (r.note ? '<div class="xs mut brd-note">' + escH(r.note) + '</div>' : '') + '</td>' +
+        '<td data-l="飼主">' + escH(r.name || '—') + (r.phone ? '<div class="xs mut tn">' + escH(r.phone) + '</div>' : '') + '</td>' +
+        '<td class="tn" data-l="寄養期間">' + (r.kind === 'buy' ? '購買 ' : '入住 ') + dSlash(r.start) + '<div class="xs ' + (late ? 'brd-late' : today_ ? 'brd-today' : 'mut') + '">' + (r.status === 'out' ? '已接回 ' + dSlash(r.out) : r.plan ? (late ? '預計 ' + dSlash(r.plan) + ' 接回，已超過' : today_ ? '今天接回' : '預計 ' + dSlash(r.plan) + ' 接回') : '還沒約接回日') + '</div></td>' +
+        '<td data-l="費用">' + (r.status === 'out' ? '<span class="tn">' + fm(r.fee || 0) + '</span><div class="xs mut">' + (r.payOrder ? '已結帳' : '免收費') + '</div>' : brdStatusText(r)) + '</td>' +
+        '<td class="full"><div class="ops">' + (r.status === 'in' ? '<button class="btn btn-p btn-sm brd-out" data-id="' + r.id + '">接回結帳</button>' : '') + '<button class="btn ico brd-ed" data-id="' + r.id + '" title="編輯" aria-label="編輯">' + IC.edit + '</button><button class="btn ico del brd-del" data-id="' + r.id + '" title="刪除" aria-label="刪除">' + IC.trash + '</button></div></td></tr>';
+    }).join('') : '<tr><td colspan="5">' + (boardings.length ? emptyMsg(brdTab === 'in' ? '目前沒有寄養中的寶貝' : '這裡沒有紀錄', '換個分頁、期間或關鍵字看看') : emptyMsg('還沒有寄養紀錄', '客人買了鼠先放店裡，或出遠門要寄放時，按右上角「新增寄養」')) + '</td></tr>') +
+    '</tbody></table></div></div>';
+  bindRange('brd', PF.board);
+  ge('pg').querySelectorAll('[data-bt]').forEach(b => b.addEventListener('click', () => { brdTab = b.dataset.bt; PF.board(); }));
+  const on = (c, f) => ge('pg').querySelectorAll(c).forEach(b => b.addEventListener('click', () => f(boardings.find(x => x.id === b.dataset.id))));
+  on('.brd-out', openBoardOut);
+  on('.brd-ed', r => openBoardModal(r));
+  on('.brd-del', async r => {
+    if (!(await uiConfirm('確定刪除「' + (r.pet || '這筆') + '」的寄養紀錄？' + (r.payOrder ? '\n已結帳的訂單不會被刪除。' : '')))) return;
+    boardings = boardings.filter(x => x.id !== r.id); saveToLocal(); PF.board(); await removeBuyDoc(r.id);
+  });
+};
+function openBoardSettings() {
+  const ov = openSheet(mHead('寄養費用設定') + '<div class="mbd"><div class="g2">' +
+    '<div><label class="lbl" for="bs-rate">每天寄養費</label><input type="number" min="0" class="fi" id="bs-rate" value="' + brdRate() + '"></div>' +
+    '<div><label class="lbl" for="bs-free">購鼠後免費幾天</label><input type="number" min="0" class="fi" id="bs-free" value="' + brdFreeDef() + '"></div></div>' +
+    '<div class="sm mut" style="margin-top:12px;line-height:1.7" id="bs-ex"></div></div>' +
+    '<div class="mft"><button class="btn btn-o x">取消</button><button class="btn btn-p" id="bs-ok">儲存</button></div>', 460);
+  const close = closeable(ov, '.x'), q = s => ov.querySelector(s);
+  const ex = () => { const f = Math.max(0, parseInt(q('#bs-free').value) || 0), r = Math.max(0, +q('#bs-rate').value || 0), s = today(); q('#bs-ex').innerHTML = '例：' + dSlash(s) + ' 買鼠寄放，' + dSlash(brdAdd(s, f)) + ' 前接回免費，' + dSlash(brdAdd(s, f + 1)) + ' 接回收 ' + fm(r) + '，' + dSlash(brdAdd(s, f + 2)) + ' 接回收 ' + fm(r * 2) + '。<br>只影響之後新增的寄養，已經登記的照原本的費用算。'; };
+  ov.addEventListener('input', ex); ex();
+  q('#bs-ok').addEventListener('click', () => { shopConfig.brdRate = Math.max(0, +q('#bs-rate').value || 0); shopConfig.brdFree = Math.max(0, parseInt(q('#bs-free').value) || 0); saveToLocal(); close(); PF.board(); showToast('✅ 寄養費用已更新'); });
+}
+function openBoardModal(cur) {
+  const r = cur ? { ...cur } : { kind: 'buy', pet: '', memberId: '', name: '', phone: '', start: today(), plan: '', rate: brdRate(), free: brdFreeDef(), note: '', orderRef: '' };
+  // 最近 60 天有買活體的訂單，可以一鍵帶入
+  const lim = brdAdd(today(), -60);
+  const ords = orders.filter(o => o.date >= lim && o.status !== '退款' && (o.items || []).some(it => it.live || it.cat === '活體')).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);
+  const ordLbl = o => dSlash(o.date) + '　' + (o.customer || '散客') + '　' + o.items.filter(it => it.live || it.cat === '活體').map(it => it.name + (it.spec ? '（' + it.spec + '）' : '')).join('、');
+  const ov = openSheet(mHead(cur ? '編輯寄養' : '新增寄養') + '<div class="mbd">' +
+    '<div class="seg brd-kind" role="radiogroup"><button type="button" data-k="buy">購鼠寄放</button><button type="button" data-k="own">一般寄養</button></div>' +
+    '<div id="bm-ordw" style="margin-top:14px"><label class="lbl" for="bm-ord">從購買訂單帶入（選填）</label><select class="fs" id="bm-ord"><option value="">不用，自己填</option>' + ords.map(o => '<option value="' + o.id + '"' + (o.id === r.orderRef ? ' selected' : '') + '>' + escH(ordLbl(o)) + '</option>').join('') + '</select></div>' +
+    '<div class="g2" style="margin-top:14px"><div><label class="lbl" for="bm-pet">寵物</label><input class="fi" id="bm-pet" value="' + escH(r.pet) + '" placeholder="例：布丁／三線倉鼠 銀狐 母"></div>' +
+      '<div><label class="lbl" for="bm-phone">飼主手機</label><input class="fi" id="bm-phone" inputmode="tel" value="' + escH(r.phone) + '" placeholder="會員會自動帶出名字"></div></div>' +
+    '<div class="g2" style="margin-top:12px"><div><label class="lbl" for="bm-name">飼主姓名</label><input class="fi" id="bm-name" value="' + escH(r.name) + '"></div><div class="sm mut" id="bm-mem" style="align-self:end;padding-bottom:12px"></div></div>' +
+    '<div class="g2" style="margin-top:12px"><div><label class="lbl" for="bm-start" id="bm-startl"></label><input type="date" class="fi" id="bm-start" value="' + r.start + '"></div>' +
+      '<div><label class="lbl" for="bm-plan">預計接回日（選填）</label><input type="date" class="fi" id="bm-plan" value="' + (r.plan || '') + '"></div></div>' +
+    '<div class="g2" style="margin-top:12px"><div><label class="lbl" for="bm-rate">每天費用</label><input type="number" min="0" class="fi" id="bm-rate" value="' + r.rate + '"></div>' +
+      '<div id="bm-freew"><label class="lbl" for="bm-free">購買後免費天數</label><input type="number" min="0" class="fi" id="bm-free" value="' + (r.free ?? brdFreeDef()) + '"></div></div>' +
+    '<div style="margin-top:12px"><label class="lbl" for="bm-note">備註（飲食、用藥、帶來的東西）</label><textarea class="fi" id="bm-note" rows="2" placeholder="例：自備鼠糧一包、每天給一顆麵包蟲">' + escH(r.note) + '</textarea></div>' +
+    '<div class="brd-calc" id="bm-calc"></div>' +
+    '</div><div class="mft"><button class="btn btn-o x">取消</button><button class="btn btn-p" id="bm-save">儲存</button></div>', 640);
+  const close = closeable(ov, '.x'), q = s => ov.querySelector(s);
+  const read = () => { r.pet = q('#bm-pet').value.trim(); r.phone = q('#bm-phone').value.trim(); r.name = q('#bm-name').value.trim(); r.start = q('#bm-start').value; r.plan = q('#bm-plan').value; r.rate = Math.max(0, +q('#bm-rate').value || 0); r.free = Math.max(0, parseInt(q('#bm-free').value) || 0); r.note = q('#bm-note').value.trim(); r.orderRef = r.kind === 'buy' ? q('#bm-ord').value : ''; };
+  const draw = () => {
+    read();
+    ov.querySelectorAll('.brd-kind button').forEach(b => b.classList.toggle('on', b.dataset.k === r.kind));
+    q('#bm-ordw').style.display = r.kind === 'buy' && ords.length ? '' : 'none';
+    q('#bm-freew').style.visibility = r.kind === 'buy' ? '' : 'hidden';
+    q('#bm-startl').textContent = r.kind === 'buy' ? '購買日期' : '入住日期';
+    const m = r.phone ? members.find(x => normPhone(x.phone) === normPhone(r.phone)) : null;
+    r.memberId = m ? m.id : '';
+    if (m && !r.name) { q('#bm-name').value = r.name = m.name || ''; }
+    q('#bm-mem').textContent = m ? '會員：' + m.name : r.phone && isValidPhone(normPhone(r.phone)) ? '不是會員，照填姓名就好' : '';
+    if (!r.start) { q('#bm-calc').innerHTML = ''; return; }
+    const F = brdFee(r), P = r.plan ? brdFee(r, r.plan) : null;
+    q('#bm-calc').innerHTML = (r.kind === 'buy' ? dSlash(F.freeEnd) + ' 以前接回免費，' + dSlash(F.chargeFrom) + ' 起每天 ' + fm(r.rate) : '每天 ' + fm(r.rate) + '，當天接回算 1 天') +
+      (P ? '<br>如果 ' + dSlash(r.plan) + ' 接回：' + (P.days ? '收 ' + P.days + ' 天 <b>' + fm(P.fee) + '</b>' : '<b>免費</b>') : '');
+  };
+  ov.querySelector('.brd-kind').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; r.kind = b.dataset.k; if (!cur) q('#bm-start').value = today(); draw(); });
+  q('#bm-ord').addEventListener('change', () => {
+    const o = orders.find(x => x.id === q('#bm-ord').value); if (!o) { draw(); return; }
+    q('#bm-start').value = o.date;
+    const m = o.memberId && members.find(x => x.id === o.memberId);
+    if (m) { q('#bm-phone').value = m.phone || ''; q('#bm-name').value = m.name || ''; } else if (o.customer && o.customer !== '散客') q('#bm-name').value = o.customer;
+    if (!q('#bm-pet').value.trim()) q('#bm-pet').value = o.items.filter(it => it.live || it.cat === '活體').map(it => it.name + (it.spec ? ' ' + it.spec : '')).join('、');
+    draw();
+  });
+  q('#bm-phone').addEventListener('change', () => { const m = members.find(x => normPhone(x.phone) === normPhone(q('#bm-phone').value)); if (m && !q('#bm-name').value.trim()) q('#bm-name').value = m.name; draw(); });
+  ov.addEventListener('input', draw);
+  draw();
+  q('#bm-save').addEventListener('click', () => {
+    read();
+    if (!r.pet) { uiAlert('請填寫寵物，例如名字或品種、毛色'); return; }
+    if (!r.name && !r.phone) { uiAlert('請填寫飼主姓名或手機，接回時才找得到人'); return; }
+    if (r.phone && !isValidPhone(normPhone(r.phone))) { uiAlert('手機格式不對，請輸入 09 開頭 10 碼'); return; }
+    if (!r.start) { uiAlert(r.kind === 'buy' ? '請填購買日期' : '請填入住日期'); return; }
+    if (r.plan && r.plan < r.start) { uiAlert('預計接回日不能早於' + (r.kind === 'buy' ? '購買日' : '入住日')); return; }
+    if (r.phone) r.phone = normPhone(r.phone);
+    if (r.kind !== 'buy') { r.free = 0; r.orderRef = ''; }
+    if (cur) { const live = boardings.find(x => x.id === cur.id); if (live) Object.assign(live, r); else boardings.unshift(r); } else boardings.unshift({ ...r, id: genUID('BRD_'), status: 'in', created: today() });
+    saveToLocal(); close(); showToast('✅ 寄養已登記'); brdTab = 'in';
+    if (window.curPage === 'board') PF.board(); else navigateTo('board');
+  });
+}
+function openBoardOut(r0) {
+  let r = r0;
+  const ov = openSheet(mHead('接回結帳　' + (r.pet || '')) + '<div class="mbd">' +
+    '<div class="g2"><div><label class="lbl" for="bo-date">接回日期</label><input type="date" class="fi" id="bo-date" value="' + today() + '"></div>' +
+      '<div><label class="lbl" for="bo-days">計費天數</label><input type="number" min="0" class="fi" id="bo-days"></div></div>' +
+    '<div class="brd-calc" id="bo-calc"></div>' +
+    '</div><div class="mft"><button class="btn btn-o x">取消</button><button class="btn btn-p" id="bo-ok"></button></div>', 520);
+  const close = closeable(ov, '.x'), q = s => ov.querySelector(s);
+  let auto = true;
+  const draw = () => {
+    const d = q('#bo-date').value || today(), F = brdFee(r, d);
+    if (auto) q('#bo-days').value = F.days;
+    const days = Math.max(0, parseInt(q('#bo-days').value) || 0), fee = days * r.rate;
+    q('#bo-calc').innerHTML = (r.kind === 'buy' ? dSlash(r.start) + ' 購買，免費到 ' + dSlash(F.freeEnd) + '，' + (F.days ? dSlash(F.chargeFrom) + ' 起算 ' + F.days + ' 天' : '還在免費期內') : dSlash(r.start) + ' 入住，' + F.passed + ' 晚（算 ' + F.days + ' 天）') +
+      (days !== F.days ? '<br><span class="brd-today">已手動改成 ' + days + ' 天</span>' : '') +
+      '<div class="brd-tot"><span>寄養費</span><b class="tn">' + days + ' 天 × ' + fm(r.rate) + ' ＝ ' + fm(fee) + '</b></div>';
+    q('#bo-ok').textContent = fee > 0 ? '放進收銀台結帳' : '免費接回';
+    return { d, days, fee };
+  };
+  q('#bo-date').addEventListener('input', () => { auto = true; draw(); });
+  q('#bo-days').addEventListener('input', () => { auto = false; draw(); });
+  draw();
+  q('#bo-ok').addEventListener('click', () => {
+    const { d, days, fee } = draw();
+    if (d < r.start) { uiAlert('接回日期不能早於' + (r.kind === 'buy' ? '購買日' : '入住日')); return; }
+    close();
+    r = boardings.find(x => x.id === r.id) || r;   // 雲端同步可能已換過陣列，用最新那筆
+    if (fee <= 0) { r.status = 'out'; r.out = d; r.fee = 0; saveToLocal(); PF.board(); showToast('✅ 「' + (r.pet || '寄養') + '」已接回，不用收費'); return; }
+    r.pendOut = d;
+    cart = cart.filter(x => x.id !== r.id);
+    cart.push({ id: r.id, name: '寄養費 ' + (r.pet || ''), price: r.rate, qty: days, cat: '寄養服務', owner: '共同', cost: 0, unit: '天' });
+    const m = r.memberId && members.find(x => x.id === r.memberId);
+    if (m && !cartMember) { cartMember = m; usePoints = false; redeemIds = []; discount = getTierById(m.tier).discPct; }
+    saveToLocal(); navigateTo('pos');
+    showToast('已把 ' + days + ' 天寄養費放進購物車，結帳完成就會標記為已接回');
+  });
+}
 
 // ══ LOCALSTORAGE PERSISTENCE ══
 
@@ -5880,7 +6178,7 @@ function saveToLocal() {
   try {
     const data = {
       products, members, orders, externalOrders, employees,
-      tierConfig, shopConfig, restockLog, preorders, closings, expenses, suppliers, purchases, stocktakes,
+      tierConfig, shopConfig, restockLog, preorders, closings, expenses, suppliers, purchases, stocktakes, boardings,
       savedAt: new Date().toISOString(),
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -5902,6 +6200,7 @@ function loadFromLocal() {
     if (data.suppliers) suppliers = data.suppliers;
     if (data.purchases) purchases = data.purchases;
     if (data.stocktakes) stocktakes = data.stocktakes;
+    if (data.boardings) boardings = data.boardings;
     if (data.externalOrders) externalOrders = data.externalOrders;
     if (data.preorders)  preorders  = data.preorders;
     if (data.expenses)   expenses   = data.expenses;
@@ -5929,7 +6228,7 @@ function exportBackup() {
     _version: '1.1',
     _app: 'WoolyBear POS',
     _exportedAt: new Date().toISOString(),
-    products, members, orders, externalOrders, employees, tierConfig, shopConfig, restockLog, preorders, closings, expenses, suppliers, purchases, stocktakes,
+    products, members, orders, externalOrders, employees, tierConfig, shopConfig, restockLog, preorders, closings, expenses, suppliers, purchases, stocktakes, boardings,
   };
   const json = JSON.stringify(data, null, 2);
   const BOM  = '﻿';
@@ -5986,6 +6285,7 @@ function importBackup(file) {
           if (data.suppliers) suppliers = data.suppliers;
           if (data.purchases) purchases = data.purchases;
           if (data.stocktakes) stocktakes = data.stocktakes;
+          if (data.boardings) boardings = data.boardings;
           if (data.restockLog) restockLog = data.restockLog;
           else restockLog = [];
           if (data.preorders) preorders = data.preorders;
@@ -6000,7 +6300,7 @@ function importBackup(file) {
               // 還原是整批覆蓋，寫完後把這份內容標記為已同步基準，避免之後又被誤判成「變動過」重寫一次
               lastSyncedSnapshot = {
                 products: sanitize(products), members: sanitize(members), orders: sanitize(orders),
-                employees: sanitize(employees), restockLog: sanitize(restockLog), preorders: sanitize(preorders), closings: sanitize(closings), expenses: sanitize(expenses), suppliers: sanitize(suppliers), purchases: sanitize(purchases), stocktakes: sanitize(stocktakes),
+                employees: sanitize(employees), restockLog: sanitize(restockLog), preorders: sanitize(preorders), closings: sanitize(closings), expenses: sanitize(expenses), suppliers: sanitize(suppliers), purchases: sanitize(purchases), stocktakes: sanitize(stocktakes), boardings: sanitize(boardings),
                 shopConfig: sanitize(shopConfig), tierConfig: sanitize(tierConfig),
               };
               showToast('✅ 還原成功並同步至雲端（備份日期：' + exportedAt + '）');
